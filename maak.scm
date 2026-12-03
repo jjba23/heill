@@ -111,7 +111,8 @@
 ;; A file that records the version and has to be regenerated rather than
 ;; written -- a lock file naming the package's own version -- is refreshed by
 ;; this command once the copies are written.  `()' where there is none.
-(define version-refresh '())
+(define version-refresh
+  '("cargo" "update" "--offline" "--package" "heill"))
 
 ;; The library's own helpers, bound under names of this block's making: a
 ;; repository is free to name a task `run' or `git', and such a task would
