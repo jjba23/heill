@@ -68,7 +68,11 @@
 ;; X.Y.Z' is how it moves.
 (define version-source "Cargo.toml")
 (define version-source-pattern
-  "version = \"([0-9]+\\.[0-9]+\\.[0-9]+)\"")
+  ;; The leading newline is what keeps this the package's own version rather
+  ;; than the first dependency that happens to carry one: the rewrite is global
+  ;; within a match, and `gtk4 = { version = ... }` is not a line that starts
+  ;; with `version = `.
+  "\n[ \t]*version = \"([0-9]+\\.[0-9]+\\.[0-9]+)\"")
 
 ;; Every other file that carries the version, and the pattern that finds it
 ;; there.  The first group of each pattern is the version.
