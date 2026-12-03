@@ -111,6 +111,9 @@ install -Dm644 "$source_root/docs/heill-banner.svg" \
   "$root/share/doc/heill/docs/heill-banner.svg"
 install -Dm644 "$source_root/docs/screenshot.png" \
   "$root/share/doc/heill/docs/screenshot.png"
+# The animated demonstration the README opens with keeps its path too.
+install -Dm644 "$source_root/docs/demo.gif" \
+  "$root/share/doc/heill/docs/demo.gif"
 install -Dm644 "$source_root/docs/index.org" \
   "$root/share/doc/heill/docs/index.org"
 install -Dm644 "$source_root/docs/configuration.org" \

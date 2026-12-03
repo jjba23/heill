@@ -69,6 +69,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
     install -Dm644 NEWS.org $out/share/doc/heill/NEWS.org
     install -Dm644 docs/heill-banner.svg $out/share/doc/heill/docs/heill-banner.svg
     install -Dm644 docs/screenshot.png $out/share/doc/heill/docs/screenshot.png
+    install -Dm644 docs/demo.gif $out/share/doc/heill/docs/demo.gif
     install -Dm644 docs/index.org $out/share/doc/heill/docs/index.org
     install -Dm644 docs/configuration.org $out/share/doc/heill/docs/configuration.org
     install -Dm644 docs/integration.org $out/share/doc/heill/docs/integration.org

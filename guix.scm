@@ -60,6 +60,8 @@
                              (string-append out "/share/doc/heill/docs"))
                (install-file "docs/screenshot.png"
                              (string-append out "/share/doc/heill/docs"))
+               (install-file "docs/demo.gif"
+                             (string-append out "/share/doc/heill/docs"))
                (install-file "docs/index.org"
                              (string-append out "/share/doc/heill/docs"))
                (install-file "docs/configuration.org"

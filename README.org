@@ -11,24 +11,20 @@
 [[./badges/license-mit.svg]] [[./badges/rust-1.92+.svg]] [[./badges/gtk4.svg]] [[./badges/guile-3.0.svg]] [[./badges/wayland-layer-shell.svg]]
 [[./badges/nix-recipe.svg]] [[./badges/guix-recipe.svg]]
 
-#+caption: The card, as rendered by heill and composited onto a neutral backdrop: the greeting, the filter, the sections, one row per thing worth knowing, the chord that does the same from the keyboard, a one-time row, a badge, and the checkbox that ends it.
-#+attr_html: :width 100%
-[[file:docs/screenshot.png]]
+*The first thing your session says: one card, over a wash of the desktop, whose
+every row does what it names.*
 
-=heill= is the first thing a session says: one card, centred, over a wash of
-the desktop. It greets you, names the handful of things worth knowing on the
-first day - where the manual is, which key opens the launcher, how to change
-the palette - and each of those is a row that does the thing it names. Tick
-*Never show this again* and it is gone at the next login; =heill --reset= is
-the way back.
+=heill= greets you, names the handful of things worth knowing on the first day -
+where the manual is, which key opens the launcher, how to change the palette -
+and each of those is a row that does the thing it names.  Tick *Never show this
+again* and it is gone at the next login; =heill --reset= is the way back.
 
 You describe the screen in Scheme, a session starts the program at login, and
 there is nothing to click through in between.
 
-#+begin_quote
-*heill* /heɪlː/ — Old Norse for *hail!*, the greeting, and for *whole*,
-*healthy*: what you wish somebody when you meet them in the morning.
-#+end_quote
+#+caption: Typing man narrows the card to the one row that answers it, then theme finds Pick a palette - a row whose label never says the word.  Recorded from heill 0.2.0 running on a headless sway session.
+#+attr_html: :width 100%
+[[file:docs/demo.gif]]
 
 * The five-second version
 
@@ -36,6 +32,11 @@ there is nothing to click through in between.
 | *Who*  | People on Wayland (niri, Hyprland, Sway, River, labwc, …) who would rather be shown the desktop's own verbs than read a wiki first |
 | *Why*  | Because a welcome screen is a menu with good manners: every row runs the command it names, and the chord beside it does the same from the keyboard |
 | *Cost* | One process that exits when the card closes, one settings file you can read, and nothing resident afterwards |
+
+#+begin_quote
+*heill* /heɪlː/ — Old Norse for *hail!*, the greeting, and for *whole*,
+*healthy*: what you wish somebody when you meet them in the morning.
+#+end_quote
 
 * Why you will like it
 
@@ -72,10 +73,16 @@ there is nothing to click through in between.
 
 - [[*Install][Install]] — Guix, Nix, Debian, Void, Arch, an RPM, or a checkout.
 - [[*Quick start][Quick start]] — a settings file and a screen in a minute.
+- [[*Using the card][Using the card]] — the keys, the filter, the rows and the way out.
 - [[*Dismissal][Dismissal]] — the checkbox, the marker and the way back.
+- [[*Configuration][Configuration]] — a working file, every key, and the stylesheet.
+- [[*Starting it at login][Starting it at login]] — niri, labwc, Sway, Hyprland, a systemd unit.
+- [[*The command line][The command line]] — the verbs that answer and exit.
+- [[*Troubleshooting][Troubleshooting]] — when the card does not appear, or does not do what it says.
 - [[file:docs/index.org][The manual]] — every page, and the reading order.
-- [[file:docs/configuration.org][Configuration]] — every key, every constructor, and the stylesheet.
+- [[file:docs/configuration.org][Configuration reference]] — every key, every constructor, and the stylesheet.
 - [[file:docs/integration.org][Integration]] — starting it at login, and rendering its settings from a session.
+- [[file:NEWS.org][Changelog]] — what each release added, changed, fixed and verified.
 
 * Why "heill"?
 
@@ -91,6 +98,25 @@ the Guile, GTK or Wayland namespaces.
 
 * Install
 
+** Requirements
+
+=heill= is a Rust program that draws a GTK 4 window and reads its settings with
+GNU Guile.  To build it from a checkout you need:
+
+| What | Why |
+|------+-----|
+| Rust 1.92 or newer | the crate is edition 2024 |
+| GTK 4.18 or newer, with development files | the card, the filter and the stylesheet |
+| =gtk4-layer-shell= | the card is a layer surface; without it heill falls back to an ordinary window |
+| GNU Guile 3.0 with =guile-3.0.pc= | heill evaluates =settings.scm= itself, through libguile |
+| =pkg-config= | finds Guile, GTK and layer-shell at build time |
+| a Wayland compositor | niri, Hyprland, Sway, River, labwc and friends; X11 works, as a plain window |
+
+At run time the program needs the Guile module =(heill config)= beside it (the
+installers below put it in =$PREFIX/share/guile/site/3.0/=), a symbolic icon
+theme for the row icons, and =xdg-open= or a desktop portal for the rows that
+open an address.  Nothing else: no daemon, no session manager, no socket.
+
 ** Guix
 
 #+begin_src shell
@@ -98,10 +124,27 @@ guix install -f guix.scm          # from a checkout
 guix build -f guix.scm            # or build it without installing
 #+end_src
 
-** Nix
+The package needs Rust 1.92, which is newer than some Guix channels carry.  The
+pinned channel file in this tree names the toolchain the package is built with:
 
 #+begin_src shell
-nix build -f default.nix          # from a checkout
+guix time-machine --channels=channels.scm -- install -f guix.scm
+#+end_src
+
+** Nix
+
+=default.nix= is a package function, so the expression builds it with
+=callPackage=:
+
+#+begin_src shell
+nix-build -E 'with import <nixpkgs> {}; callPackage ./default.nix {}'
+./result/bin/heill --show
+#+end_src
+
+The same expression with the newer CLI, without the =./result= symlink:
+
+#+begin_src shell
+nix build --impure --expr 'with import <nixpkgs> {}; callPackage ./default.nix {}'
 #+end_src
 
 ** Debian
@@ -111,8 +154,13 @@ nix build -f default.nix          # from a checkout
 #+begin_src shell
 cp -r packaging/debian .          # at the root of the checkout
 dpkg-buildpackage -b -us -uc
-sudo apt install ../heill_0.1.0-1_amd64.deb
+sudo apt install ../heill_0.2.0-1_amd64.deb
 #+end_src
+
+Cargo.toml asks for Rust 1.92, newer than the rustc in some Debian releases:
+build it where =cargo= and =rustc= can satisfy =rust-version= (backports, or a
+toolchain installed beside the distribution's own).  The package list is in
+~packaging/debian/control~.
 
 ** Void Linux
 
@@ -126,10 +174,18 @@ sudo apt install ../heill_0.1.0-1_amd64.deb
 package for those two managers; both build the tree with =cargo= and install it
 with =scripts/install.sh=.
 
+#+begin_src shell
+(cd packaging/arch && makepkg -si)            # Arch
+rpmbuild -bb packaging/opensuse/heill.spec    # openSUSE / Fedora
+#+end_src
+
+The RPM spec compiles the tree with cargo, and expects the release tarball in
+rpmbuild's =SOURCES= directory, as RPM recipes do.
+
 ** From a checkout
 
-You need Rust 1.92 or newer, GTK 4.18 or newer with its development files,
-=gtk4-layer-shell=, and Guile 3.0 with =guile-3.0.pc=:
+You need the requirements above - Rust 1.92 or newer, GTK 4.18 or newer with
+its development files, =gtk4-layer-shell=, and Guile 3.0 with =guile-3.0.pc=:
 
 #+begin_src shell
 git clone https://github.com/jjba23/heill.git
@@ -140,15 +196,31 @@ scripts/install.sh                # builds it, then installs to /usr/local
 =scripts/install.sh= takes =--prefix DIR=, =--destdir DIR= (what a package
 recipe stages into), =--binary PATH= and =--no-build=.
 
+** Check the install
+
+Three commands that answer without a display, and say whether the program found
+the part of it that reads Scheme:
+
+#+begin_src shell
+heill --version              # heill 0.2.0
+heill --check-config         # the settings decode into a screen every row can run
+heill --show                 # and there it is
+#+end_src
+
+If =--check-config= instead says the =(heill config)= module is unavailable, the
+Scheme half of the install did not land where the binary looks; see
+[[*Troubleshooting][Troubleshooting]].
+
 * Quick start
 
 #+begin_src shell
+mkdir -p ~/.config/heill
 heill --dump-default-config > ~/.config/heill/settings.scm
 heill --check-config           # says what a card cannot draw, if anything
 heill --show                   # the screen: type to filter, arrows move, Enter runs
 #+end_src
 
-The settings file is Scheme:
+The settings file is Scheme, and that is the whole of it:
 
 #+begin_src scheme
 (use-modules (heill config))
@@ -163,6 +235,7 @@ The settings file is Scheme:
                 (list (row #:label "The launcher"
                            #:hint "Super+Space"
                            #:icon "system-search-symbolic"
+                           #:keywords '("apps" "search")
                            #:command "hittir --launcher")
                       (row #:label "The manual"
                            #:url "https://www.gnu.org/software/guile/manual/")))))
@@ -170,6 +243,80 @@ The settings file is Scheme:
 
 Every key is optional, and one you leave out keeps the built-in screen's value.
 [[file:docs/configuration.org][The configuration page]] has the whole of it.
+
+Save the file while the card is open and the card redraws itself - no restart,
+no logout.  A file that does not read leaves the card as it is and says why on
+stderr.
+
+* Using the card
+
+The card is a menu that can be typed at.  It appears over the whole output,
+takes the keyboard, and is gone the moment you choose something.
+
+#+caption: The card at rest: the greeting, the filter, two sections, one row per thing worth knowing, the chord that does the same from the keyboard, a one-time row, a badge, and the checkbox that ends it.
+#+attr_html: :width 100%
+[[file:docs/screenshot.png]]
+
+** The keys
+
+| Key | What it does |
+|-----+--------------|
+| any character | starts (or adds to) the filter, wherever the focus is |
+| =↑= / =↓= | move through the rows the filter is drawing |
+| =Enter= | run the focused row, or the first match when the filter has the focus |
+| =Esc= | clear the filter; on an empty filter, close the card |
+| =Space= | activate the focused row, as a button does |
+| =Tab= | the same walk, through the row buttons in the card's order |
+| the footer's button | close |
+| a click outside the card | close |
+
+** The filter
+
+The filter narrows the rows across every section as you type.  Every
+whitespace-separated word has to match, so =pick wall= finds *Pick a wallpaper*;
+a section whose rows are all filtered away takes its heading with it, and a
+query that matches nothing says so instead of drawing an empty card.
+
+It searches the label, the description and the row's =#:keywords=, which is how
+a row called *Pick a palette* answers =colour= and =theme=.
+
+** The rows
+
+A row runs a shell line or opens an address:
+
+- a =#:command= is handed to =sh -c= in a session of its own, so the program it
+  starts outlives the welcome screen;
+- a =#:url= goes to the desktop's default handler through GIO, which knows
+  about =$BROWSER=, =xdg-open= and the portal - heill does not.
+
+The row's tooltip says which it will do (=run sh -c ...= or =open https://...=)
+before you click it.  A row that names both runs the command.  A row that names
+neither is left out, and =heill --check-config= names it.
+
+Every row closes the card as it runs, so what it opened is what you are looking
+at afterwards.  A row marked =#:once #t= is written to the used-rows file as it
+runs, and is not offered again.
+
+** The ways out
+
+The footer's button, =Esc= on an empty filter, and a click on the wash outside
+the card.  A row is the fourth, and the quickest: it closes the card as it
+runs.
+
+** A save redraws it
+
+The card watches the settings file it was read from.  Save the file and the
+screen is re-read and redrawn in place, so a person editing their welcome screen
+sees the result without logging in again.  A half-saved file leaves the card as
+it is and says why on stderr - an editor that writes in two steps cannot take
+the card away between them.
+
+** The countdown
+
+A settings file with =#:timeout 30= draws a thin progress line above the footer
+and closes the card when it runs out.  Any key or click stops the clock for
+good: a welcome screen may hurry, it may not vanish while somebody is reading
+it.
 
 * Dismissal
 
@@ -187,34 +334,526 @@ screen you asked to be rid of.  The same directory holds =used=, the rows a
 settings file marked =#:once= have already run.  =HEILL_STATE_DIR= names another
 directory for both.
 
-* The card
+The checkbox writes the answer as it is ticked rather than on the way out, so a
+card closed by a logout - or by the compositor - still remembers it.  Unticking
+it removes the marker again.
 
-Three ways out: the footer's button, =Esc=, and a click on the wash outside the
-card.  Every row closes the card as it runs, so what it opened is what you are
-looking at afterwards.  A row that opens an address checks that the address
-names a scheme; a row that runs a command runs it with =sh -c= in a session of
-its own, so the program outlives the screen.
+* Configuration
 
-The surface is a layer-shell overlay over the whole output with the keyboard
-taken, which is what makes it modal.  Without layer-shell - X11, a nested
-compositor, a test harness - it is an ordinary undecorated window with the same
-card in it.
+=heill= reads =$XDG_CONFIG_HOME/heill/settings.scm= (or =--config FILE=), a
+Scheme file that imports =(heill config)= and says what the screen is.
+
+Three rules make the file small:
+
+- *Every key is optional.*  A key you leave out keeps the built-in screen's
+  value, so a file that names one thing changes one thing.
+- *A key nobody reads is reported.*  A misspelt =#:bsage= is not silently
+  dropped: the constructor collects it and =heill --check-config= names it, so
+  a typo is a finding rather than a setting doing nothing.
+- *The Rust side adds no key this page cannot name.*
+
+** A complete file
+
+#+begin_src scheme
+(use-modules (heill config))
+
+(heill!
+ #:title "Heill!"
+ #:greeting "Welcome to the Heks-Linux session"
+ #:subtitle "Heill is Old Norse for hail, and for being whole."
+
+ #:skin (skin #:background "#161a24"
+              #:accent "#7aa2f7"
+              #:veil "rgba(0, 0, 0, 0.45)"
+              #:radius 20
+              #:opacity 0.95)
+
+ #:sections
+ (list
+  (section #:title "Start here"
+           #:description "The three keys this desktop is built around."
+           #:rows
+           (list (row #:label "The launcher"
+                      #:hint "Super+Space"
+                      #:icon "system-search-symbolic"
+                      #:description "Applications, windows, files and the clipboard."
+                      #:keywords '("apps" "search" "windows")
+                      #:command "hittir --launcher")
+                 (row #:label "The manual"
+                      #:icon "help-browser-symbolic"
+                      #:badge "new"
+                      #:once #t
+                      #:url "https://www.gnu.org/software/guile/manual/"))))
+
+ #:dismiss "Never show this again"
+ #:close "Let's go"
+ #:width 780
+ #:height 760
+ #:timeout 0
+ #:show-at-login #t)
+#+end_src
+
+=heill --dump-default-config= prints a file of exactly this shape.
+
+** The screen: =(heill! ...)=
+
+| Key | Default | What it is |
+|-----+---------+------------|
+| =#:title= | ="Heill!"= | the wordmark at the top |
+| =#:greeting= | the built-in sentence | the line under it, at reading size |
+| =#:subtitle= | the built-in sentence | the small quiet line under that |
+| =#:skin= | =(skin)= | the material; see below |
+| =#:sections= | one section | a list of =(section ...)= forms |
+| =#:dismiss= | ="Never show this again"= | the footer checkbox's label, or =#f= for no checkbox |
+| =#:close= | ="Let's go"= | the footer button's label |
+| =#:width= | =780= | the card's widest, in pixels (clamped to 420-1600) |
+| =#:height= | =760= | the card's tallest, in pixels (clamped to 320-1400) |
+| =#:timeout= | =0= | close the card this many seconds after it appears; =0= is off |
+| =#:show-at-login= | =#t= | =#f= is a settings file that never wants the screen |
+| =#:extra-css= | =""= | appended after the built-in stylesheet |
+
+The card grows with its rows up to =#:height= and then scrolls; the footer stays
+where it is.
+
+** The skin: =(skin ...)=
+
+| Key | Default | What it is |
+|-----+---------+------------|
+| =#:background= | ="#161a24"= | the pane's colour |
+| =#:foreground= | =#f= | the ink; =#f= takes whichever ink reads against =#:background= |
+| =#:accent= | ="#7aa2f7"= | section headings, icons, badges, the filter's ring, the close button |
+| =#:border-color= | ="rgba(255, 255, 255, 0.10)"= | the hairline around the pane |
+| =#:veil= | ="rgba(0, 0, 0, 0.45)"= | the wash between the desktop and the card |
+| =#:radius= | =20= | the corner, 0-48 |
+| =#:opacity= | =0.95= | how opaque the pane is, 0-1 - what shows through is the compositor's to blur |
+| =#:font= | =#f= | a CSS font family; =#f= is the desktop's own face |
+| =#:font-size= | ="11pt"= | the body size every other size is relative to |
+
+Colours are CSS colours.  A =#rrggbb= or =#rrggbbaa= background is drawn through
+=#:opacity= as =rgba(...)=, so a plain hex from a palette renderer is still a
+pane a compositor can blur; anything else is passed through as written.
+
+The two derived values are the ones worth knowing:
+
+- *The ink.*  With no =#:foreground=, the ink is chosen by WCAG's relative
+  luminance of =#:background=: light on a dark pane, dark on a light one.
+- *The button's label.*  The close button's text is measured against
+  =#:accent=, so a light palette gets dark ink on a light button with nobody
+  having said so.
+
+** The sections: =(section ...)=
+
+| Key | Default | What it is |
+|-----+---------+------------|
+| =#:title= | =#f= | the heading above the rows |
+| =#:description= | =#f= | one sentence under the heading |
+| =#:rows= | ='()= | a list of =(row ...)= forms, drawn in the order given |
+
+A section with no row a card can draw is left out, so a settings file that
+comments out its last row does not draw an empty group.  A filter that hides
+every row of a section hides the heading with it.
+
+** The rows: =(row ...)=
+
+| Key | Default | What it is |
+|-----+---------+------------|
+| =#:label= | =""= | the line a person reads |
+| =#:hint= | =#f= | the chord that does the same from the keyboard, drawn as a keycap |
+| =#:description= | =#f= | a sentence under the label |
+| =#:icon= | =#f= | a symbolic icon name, drawn at 22 px in the accent |
+| =#:keywords= | ='()= | words the filter finds the row by |
+| =#:badge= | =#f= | a small pill beside the label |
+| =#:once= | =#f= | hide the row after it has been run |
+| =#:command= | =#f= | a shell line, run with =sh -c= in a session of its own |
+| =#:url= | =#f= | an address, opened by the desktop's default handler |
+
+A row names a command or an address; if it names both, the command wins.  A row
+that names neither is left out and reported by =heill --check-config=, because a
+row that does nothing is worse than a row that is not there.
+
+** Keywords
+
+=#:keywords= is what the filter finds a row by when the label does not say the
+word.  A row called *Pick a palette* answers =colour= and =theme=; a row called
+*The launcher* answers =apps= and =search=.  The label and the description are
+searched as well, so keywords are only for the words a row says in a different
+way.
+
+** Badges
+
+=#:badge "new"= draws a small accent pill beside the label.  It is for marking a
+row a machine has just started offering - a new page, a new program - and it is
+a word rather than an icon so it survives a palette nobody designed it for.  It
+draws in =readable_ink(accent)=, so a light accent gets dark text.
+
+** One-time rows
+
+=#:once #t= hides the row after it has been run, and the state is a file:
+=$XDG_STATE_HOME/heill/used=, one label per line.  A screen can then offer the
+manual on the first login and stop offering it on the hundredth, and the row
+comes back with =heill --reset-used= - or by deleting that file.
+
+The label is the identity.  Renaming a row makes it a new row, which is what a
+settings file that changed the row meant to say.
+
+** Addresses
+
+Addresses are handed to GIO, which knows about =$BROWSER=, =xdg-open= and the
+desktop portal; =heill= does not.  An address with no scheme (=docs/index.org=
+rather than =file:///srv/heill/docs/index.org=) is a finding of
+=--check-config=, because it is a link no desktop can answer.
+
+** The stylesheet
+
+=#:extra-css= is appended to the card's stylesheet last, so a settings file can
+restyle anything without a rebuild:
+
+#+begin_src scheme
+(heill! #:extra-css ".heill-title { letter-spacing: -0.03em; }")
+#+end_src
+
+The classes worth knowing:
+
+| Class | What it covers |
+|-------+----------------|
+| =.heill-card= | the pane: background, border, radius, padding, font |
+| =.heill-title=, =.heill-greeting=, =.heill-subtitle= | the three lines at the top |
+| =.heill-filter= | the filter field |
+| =.heill-section=, =.heill-section-title=, =.heill-section-description= | one group and its heading |
+| =.heill-rows=, =.heill-row= | the rows, and one row's padding and hover |
+| =.heill-row-label=, =.heill-row-description=, =.heill-row-icon= | the parts of a row |
+| =.heill-hint= | a keycap, in a row and in the footer |
+| =.heill-badge= | the pill beside a label |
+| =.heill-hints=, =.heill-countdown=, =.heill-footer= | the footer's hint line, countdown and pane |
+| =.heill-dismiss=, =.heill-close=, =.heill-version= | the checkbox, the button and the version line |
+| =.heill-empty= | what a filter that matches nothing says |
+| =.heill-scroll= | the scrolling half of the card |
+
+[[file:docs/configuration.org][The configuration reference]] has every key and every class.
+
+** Reading a file that does not work
+
+=heill --print-config= prints what was understood, section by section, with the
+action each row will run and the rows that have already been used.  =heill
+--check-config= prints the counts and names what was left out or misread,
+exiting non-zero when it finds anything, which is what makes it usable from a
+pipeline:
+
+#+begin_src text
+heill: unknown key acccent in (heill! ...); nothing reads it
+heill: sections[0].rows[1] (The manual) has no command and no url, and was left out
+heill: The manual opens docs/index.org, which names no scheme and cannot be opened
+#+end_src
+
+A file that raises is reported with the offending form, because libguile's
+handler is asked to write the exact argument list it was given:
+
+#+begin_src text
+heill: could not read /home/me/.config/heill/settings.scm:
+       Scheme raised an exception: (#f "#<unknown port>:12:1: unexpected end of input" ...)
+#+end_src
+
+A session that starts =heill= at login still gets a card in that case - the
+built-in one, with the error in the session log - because a welcome screen that
+fails is a login with nothing to say.
+
+* Starting it at login
+
+=heill= is a program, not a service: it starts, draws one card, and exits when
+the card closes.  That shapes everything about how a session starts it.
+
+** What a session runs
+
+#+begin_src shell
+heill
+#+end_src
+
+That is the whole integration.  A dismissed machine runs =heill=, finds its
+marker and exits 0 without a window, so a session does not have to know whether
+you want the screen - it asks once, at login, and the program answers.
+
+** niri
+
+#+begin_src kdl
+spawn-at-startup "heill"
+#+end_src
+
+** labwc
+
+#+begin_src xml
+<action name="Execute" command="heill"/>
+#+end_src
+
+in =~/.config/labwc/autostart=, or an =<entry>= in =rc.xml='s startup list.
+
+** Sway
+
+#+begin_src text
+exec heill
+#+end_src
+
+in =~/.config/sway/config=.
+
+** Hyprland
+
+#+begin_src text
+exec-once = heill
+#+end_src
+
+in =~/.config/hypr/hyprland.conf=.
+
+** systemd user unit
+
+#+begin_src ini
+[Unit]
+Description=A welcome screen for this session
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/heill
+
+[Install]
+WantedBy=default.target
+#+end_src
+
+~Type=oneshot~ is the honest type for a program that draws one window and
+exits; leave =RemainAfterExit= off so the unit is finished when the card is.
+
+** A session that renders its own settings
+
+The shape heill wants from a renderer is one file with a whole screen in it, and
+nothing else.  =heks-linux= renders =~/.config/heill/settings.scm= from its own
+modules, so the palette, the fonts and the rows that are useful on that machine
+are decided in Scheme before heill ever runs:
+
+#+begin_src scheme
+(heill!
+ #:skin (skin #:background ,(get-color palette 'background)
+              #:accent ,(get-color palette 'primary))
+ #:sections (list (section #:title "Start here"
+                          #:rows (list (row #:label "Pick a palette"
+                                             #:hint "Super+Shift+C"
+                                             #:keywords '("colour" "theme")
+                                             #:command "hittir --menu ~/.local/bin/heks-theme-menu")))))
+#+end_src
+
+A render never touches the dismissal marker or the used-rows file, so
+re-rendering the desktop does not bring back a screen somebody asked to be rid
+of.  A machine that should never show it at all says =#:show-at-login #f= in the
+render instead.
+
+** State
+
+| Thing | Value |
+|-------+-------|
+| Dismissal marker | =$XDG_STATE_HOME/heill/dismissed=, or =~/.local/state/heill/dismissed= |
+| Rows already run | =$XDG_STATE_HOME/heill/used=, one label per line |
+| Written by | the footer checkbox, a one-time row, =heill --dismiss= |
+| Removed by | unticking the checkbox, =heill --reset=, =heill --reset-used= |
+
+The files are small text that says what it is, so a person who finds them with
+=ls= can read what wrote them and what removes them.  They are state rather than
+configuration because the settings file belongs to whatever rendered it: a
+program that rewrote your settings to remember an answer would be fighting the
+renderer, and the next render would undo it anyway.
+
+=HEILL_STATE_DIR= names another directory for both - a test, or a session that
+keeps its state somewhere of its own.
+
+** Where things live
+
+| Path | What it is |
+|------+------------|
+| =$XDG_CONFIG_HOME/heill/settings.scm= | the settings file, read when the program starts |
+| =$XDG_STATE_HOME/heill/dismissed= | the "never show this again" marker |
+| =$XDG_STATE_HOME/heill/used= | the one-time rows that have been run |
+| =$PREFIX/share/guile/site/3.0/heill/= | =(heill config)=, the language the settings file imports |
+| =$PREFIX/share/doc/heill/= | this README, the manual, the screenshot, the demo, the NEWS and the licence |
+
+** The card on screen
+
+The surface is a layer-shell overlay on the =overlay= layer, anchored to all
+four edges, with the keyboard taken (=KeyboardMode::Exclusive=) and an exclusive
+zone of zero.  That is what makes it modal without a second window manager: the
+compositor hands it the keys, the wash dims whatever is behind it, and a click
+outside the card lands on the wash rather than on the desktop.
+
+The namespace is =heill=, which is how a compositor rule finds it.  Under niri:
+
+#+begin_src kdl
+layer-rule {
+    match namespace="^heill$"
+    background-effect {
+        blur true
+    }
+}
+#+end_src
+
+Without layer-shell - X11, a nested compositor, a harness with no compositor -
+the same card is an ordinary undecorated window, so the program still says what
+it has to say where layer-shell is not available.
+
+** Environment
+
+| Variable | What it does |
+|----------+--------------|
+| =HEILL_SCHEME_DIR= | where =(heill config)= is read from, before the installed and system paths |
+| =HEILL_STATE_DIR= | where the dismissal marker and the used-rows file live |
+| =XDG_CONFIG_HOME= | the directory =heill/settings.scm= is found under |
+| =XDG_STATE_HOME= | the directory =heill/= is found under |
+
+* The command line
+
+#+begin_src text
+heill                        the screen, unless it was dismissed
+heill --show                 the screen, dismissed or not
+heill --dismiss              never show it at login again
+heill --reset                show it at login again
+heill --reset-used           offer the one-time rows again
+heill --print-config         what the settings decode into, without a display
+heill --check-config         what a card cannot draw; exits non-zero on a finding
+heill --dump-default-config  a complete settings file to start from
+heill --config FILE          read settings from FILE instead
+heill --version
+heill --help
+#+end_src
+
+=--print-config= and =--check-config= are the two worth knowing while you write
+a settings file: the first shows what heill understood, in the order the card
+draws it, and the second names every row that would be left out, every address
+that names no scheme and every key nothing reads.  Both answer without a
+display, which is what makes them usable from a test.
+
+* Troubleshooting
+
+** Nothing appears at login
+
+Three answers, in the order they are likely:
+
+1. The screen was dismissed.  =heill --show= draws it anyway, =heill --reset=
+   brings it back at the next login.
+2. The settings say =#:show-at-login #f=.  A render may have written that on
+   purpose; change the render, not the marker.
+3. =heill= is not on the session's =PATH=.  Desktop sessions start with the
+   distribution's own path; use an absolute path in the autostart line, or the
+   systemd unit's =ExecStart= (=%h/.local/bin/heill=).
+
+** The settings module is missing
+
+When heill says =the (heill config) module is unavailable=, the binary is
+installed but the Scheme half is not where it looks.  A packaged install puts it
+in =$PREFIX/share/guile/site/3.0/heill/=; a checkout can point at the tree
+directly:
+
+#+begin_src shell
+HEILL_SCHEME_DIR=$PWD/scheme heill --show
+#+end_src
+
+If Guile itself is missing, the message says =is guile-3.0 installed?= - the
+program links libguile at build time and loads it at run time.
+
+** =--check-config= exits non-zero
+
+That is the verb doing its job.  It prints one line per finding - a key nothing
+reads, a row with no command and no url, an address with no scheme - and each
+line names the row.  Fix the file and run it again; the card still draws while
+you do.
+
+** The card is an ordinary window, not an overlay
+
+Layer-shell is not available: X11, a nested compositor, or a session without
+=gtk4-layer-shell=.  The card is the same card, and the rest of the program is
+unaffected; it is just not modal over the desktop.
+
+** A row does nothing
+
+The row's tooltip says what it will run.  A command runs with =sh -c= in its own
+session, so try the line in a shell first; a URL needs a scheme (=https://...=,
+=file:///...=) and a handler (=xdg-open=, a browser, a portal).  Errors go to
+stderr - the session log, when a session started it.
+
+** My edit did not redraw the card
+
+The card watches the file it was read from.  If it was started with no settings
+file, there is nothing to watch: write =~/.config/heill/settings.scm= (or pass
+=--config=) and save it once.  A save that does not parse leaves the card as it
+is and says why on stderr.
+
+** An icon is missing
+
+A row's =#:icon= is a symbolic icon name; a theme without it draws the row
+without an icon, which is a row that still works.  =adwaita-icon-theme= or your
+desktop's own theme is the dependency you are missing.
 
 * Contributing
 
-=maak check= formats, lints and tests.  The suite is Rust's own: =cargo test=
-runs the unit tests, and =tests/config.rs= drives the real Scheme module through
-libguile, because the language boundary is the one place neither compiler can
-check the other.
+=heill= is a small program on purpose, and it is friendlier with more hands on
+it.  You do not need to be a Rust programmer to help: the settings language is
+Scheme, the manual is Org, and the packaging is shell.
 
-Send a patch that keeps the diff to one thing, or open an issue with the
-settings file that shows the bug.  [[file:docs/index.org][The manual]] says where each
-part of the tree lives.
+** The gate
+
+=maak check= formats, lints and tests:
+
+#+begin_src shell
+maak check        # cargo fmt --check, clippy -D warnings, cargo test
+cargo test        # or just the suite
+#+end_src
+
+The suite is Rust's own: =cargo test= runs the unit tests, and =tests/config.rs=
+drives the real Scheme module through libguile, because the language boundary is
+the one place neither compiler can check the other.  The tests map no window, so
+they need no display - but they do need Guile and the =(heill config)= module,
+which the crate finds in =scheme/= on a debug build.
+
+** The packaging, under containers
+
+=scripts/distro-build.sh= builds the package on each distribution it supports,
+in that distribution's own image, installs it the way that distribution
+installs one, and runs the headless checks on the installed binary:
+
+#+begin_src shell
+scripts/distro-build.sh --list
+scripts/distro-build.sh --distro debian
+#+end_src
+
+It needs =podman= or =docker=, and writes its logs and artifacts under
+=dist/containers/=.
+
+** What a good change looks like
+
+- *One thing per diff.*  A patch that fixes one row and reformats the tree is
+  two patches, and the second one hides the first.
+- *A test where the bug is.*  The decode, the skin, the stylesheet, the state
+  file and the Scheme boundary all have tests that run without a display.
+- *The docs in the same commit.*  The manual in =docs/=, the NEWS entry, and
+  this README are part of the behaviour: a new key that the configuration page
+  cannot name is a key nobody can use.
+- *Say what you verified.*  "Ran =maak check=" and "drew the card on Sway 1.12"
+  are the sentences a reviewer needs.
+
+** Reporting a bug
+
+Open an issue with:
+
+- the settings file that shows it (or the smallest one that still does),
+- the output of =heill --print-config= and =heill --check-config=,
+- =heill --version=, your compositor, and your GTK version,
+- whether the card is a layer surface or a plain window.
+
+A patch is welcome too - and if you are not sure where a change belongs,
+[[file:docs/index.org][the manual]] says where each part of the tree lives.  Ask
+first; nobody minds a question, and everybody minds a rewrite that arrives
+without one.
 
 * License
 
 MIT, for the code, the documentation and the badges in this tree; see
 [[file:LICENSE][LICENSE]].
+
+=heill= is built with Rust, GTK 4, [[https://www.gnu.org/software/guile/][GNU Guile]]
+and [[https://github.com/wmww/gtk4-layer-shell][gtk4-layer-shell]], and its
+release ritual is =maak=.
 
 #+begin_quote
 Built with care, a Lisp, and a lot of coffee.
