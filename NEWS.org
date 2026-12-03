@@ -8,6 +8,12 @@ each release under what was added, changed, fixed or verified.
 
 This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioning]].
 
+* v0.2.1 (2026-12-03)
+
+** Changed
+
+- A README that opens with the card in motion: an animated demo recorded from the real program, install paths for every ecosystem the tree packages, a quick start that creates its own settings file, and a troubleshooting page.
+
 * v0.2.0 (2026-12-03)
 
 ** A card you can type at
