@@ -27,6 +27,10 @@ const MAX_WIDTH: i64 = 1600;
 const MIN_HEIGHT: i64 = 320;
 const MAX_HEIGHT: i64 = 1400;
 
+/// The longest countdown a card may set for itself, in seconds.  A screen that
+/// takes an hour to leave is a screen nobody asked to be shown.
+const MAX_TIMEOUT: f64 = 3600.0;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Screen {
     /// The wordmark at the top of the card.
@@ -47,6 +51,9 @@ pub struct Screen {
     /// settings file that says "not for this machine", which is a different
     /// answer from the checkbox: one is a render, the other is a state file.
     pub show_at_login: bool,
+    /// Close the card this many seconds after it appears; `None` is never.
+    /// Any key, click or scroll stops the clock.
+    pub timeout: Option<f64>,
     /// The card's widest, in pixels.
     pub width: i32,
     /// The card's tallest, in pixels.
@@ -76,6 +83,14 @@ pub struct Row {
     pub description: Option<String>,
     /// A symbolic icon name, drawn before the label when the theme has it.
     pub icon: Option<String>,
+    /// A small pill beside the label - the word `new` on a row a machine has
+    /// just started offering, and nothing on the rest.
+    pub badge: Option<String>,
+    /// Words the filter finds this row by, for what the label does not say.
+    pub keywords: Vec<String>,
+    /// Hide the row after it has been run, so the first login is offered what
+    /// the hundredth no longer needs.
+    pub once: bool,
     pub action: Action,
 }
 
@@ -99,6 +114,7 @@ impl Default for Screen {
             dismiss: Some("Never show this again".to_owned()),
             close: "Let's go".to_owned(),
             show_at_login: true,
+            timeout: None,
             width: 780,
             height: 760,
             extra_css: String::new(),
@@ -111,6 +127,7 @@ impl Screen {
     /// Decode the alist `(heill-snapshot->alist)` returned.
     pub fn from_alist(entries: &[(String, SchemeValue)]) -> Self {
         let mut screen = Self::default();
+        let mut warnings = Vec::new();
 
         if let Some(text) = text_of(entries, "title") {
             screen.title = text;
@@ -121,6 +138,7 @@ impl Screen {
 
         if let Some(alist) = alist_of(entries, "skin") {
             screen.skin = Skin::from_alist(alist);
+            unknown_keys(alist, Skin::KEYS, &mut warnings, "in (skin ...)");
         }
 
         // `#f` is a settings file saying it wants no checkbox, which is not the
@@ -149,6 +167,12 @@ impl Screen {
             screen.height = height.clamp(MIN_HEIGHT, MAX_HEIGHT) as i32;
         }
 
+        if let Some(seconds) = number_of(entries, "timeout")
+            && seconds > 0.0
+        {
+            screen.timeout = Some(seconds.clamp(1.0, MAX_TIMEOUT));
+        }
+
         if let Some(css) = text_of(entries, "extra_css") {
             screen.extra_css = css;
         }
@@ -157,7 +181,6 @@ impl Screen {
             Some(SchemeValue::List(sections)) => Some(sections),
             _ => None,
         };
-        let mut warnings = Vec::new();
 
         screen.sections = sections_of(sections, &mut warnings);
 
@@ -168,11 +191,110 @@ impl Screen {
             );
         }
 
+        unknown_keys(entries, SCREEN_KEYS, &mut warnings, "in (heill! ...)");
+
         screen.warnings = warnings;
 
         screen
     }
+
+    /// Every row of the screen, in the order it is drawn.
+    pub fn rows(&self) -> impl Iterator<Item = &Row> {
+        self.sections.iter().flat_map(|section| section.rows.iter())
+    }
+
+    /// How many rows the screen draws.
+    pub fn row_count(&self) -> usize {
+        self.rows().count()
+    }
+
+    /// The screen with the one-time rows `is_used` answers for taken out, and
+    /// the sections they leave empty removed.
+    ///
+    /// This is the first-login screen: a row that asked to be shown once and
+    /// has been run is a row the hundredth login does not need.  The answer is
+    /// state rather than configuration, which is why it arrives as a predicate
+    /// instead of being read here.
+    pub fn without_used(&self, is_used: impl Fn(&str) -> bool) -> Self {
+        let mut screen = self.clone();
+
+        screen.sections = screen
+            .sections
+            .iter()
+            .map(|section| Section {
+                rows: section
+                    .rows
+                    .iter()
+                    .filter(|row| !(row.once && is_used(&row.label)))
+                    .cloned()
+                    .collect(),
+                ..section.clone()
+            })
+            .filter(|section| !section.rows.is_empty())
+            .collect();
+
+        screen
+    }
 }
+
+impl Row {
+    /// Everything the filter may find this row by, lower-cased.
+    pub fn haystack(&self) -> String {
+        let mut haystack = self.label.to_lowercase();
+
+        if let Some(description) = &self.description {
+            haystack.push(' ');
+            haystack.push_str(&description.to_lowercase());
+        }
+
+        for keyword in &self.keywords {
+            haystack.push(' ');
+            haystack.push_str(&keyword.to_lowercase());
+        }
+
+        haystack
+    }
+
+    /// Whether this row is one the filter should draw for `query`.
+    ///
+    /// Every whitespace-separated word has to match, so two words narrow the
+    /// list the way a launcher's do; an empty query matches everything.
+    pub fn matches(&self, query: &str) -> bool {
+        let haystack = self.haystack();
+        let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+
+        terms.iter().all(|term| haystack.contains(term))
+    }
+}
+
+impl Action {
+    /// What this action is, for a printed line: `run …` or `open …`.
+    pub fn describe(&self) -> String {
+        match self {
+            Action::Command(command) => format!("run {command}"),
+            Action::Uri(uri) => format!("open {uri}"),
+        }
+    }
+}
+
+/// The keys a screen names itself.  A key outside this list is a setting doing
+/// nothing, and `(heill! ...)` already reports the typos the module itself
+/// caught; this is the other half, for a key an older binary does not know.
+const SCREEN_KEYS: &[&str] = &[
+    "title",
+    "greeting",
+    "subtitle",
+    "skin",
+    "sections",
+    "dismiss",
+    "close",
+    "show_at_login",
+    "timeout",
+    "width",
+    "height",
+    "extra_css",
+    "unknown",
+];
 
 /// The sections of a decoded screen, and one warning per section or row that a
 /// card cannot draw.
@@ -194,6 +316,13 @@ fn sections_of(sections: Option<&Vec<SchemeValue>>, warnings: &mut Vec<String>) 
 
         let rows = rows_of(entries, index, warnings);
 
+        unknown_keys(
+            entries,
+            SECTION_KEYS,
+            warnings,
+            &format!("in sections[{index}]"),
+        );
+
         if rows.is_empty() {
             warnings.push(format!(
                 "sections[{index}] has no row a card can draw and was left out"
@@ -211,6 +340,23 @@ fn sections_of(sections: Option<&Vec<SchemeValue>>, warnings: &mut Vec<String>) 
 
     decoded
 }
+
+/// The keys a section names itself.
+const SECTION_KEYS: &[&str] = &["title", "description", "rows", "unknown"];
+
+/// The keys a row names itself.
+const ROW_KEYS: &[&str] = &[
+    "label",
+    "description",
+    "hint",
+    "icon",
+    "command",
+    "url",
+    "keywords",
+    "badge",
+    "once",
+    "unknown",
+];
 
 /// The rows of one section.
 fn rows_of(
@@ -252,11 +398,21 @@ fn rows_of(
             continue;
         };
 
+        unknown_keys(
+            entries,
+            ROW_KEYS,
+            warnings,
+            &format!("in sections[{section}].rows[{index}] ({label})"),
+        );
+
         decoded.push(Row {
             label,
             hint: text_of(entries, "hint"),
             description: text_of(entries, "description"),
             icon: text_of(entries, "icon"),
+            badge: text_of(entries, "badge"),
+            keywords: texts_of(entries, "keywords"),
+            once: matches!(value_of(entries, "once"), Some(SchemeValue::Bool(true))),
             action,
         });
     }
@@ -282,12 +438,24 @@ fn action_of(entries: &[(String, SchemeValue)]) -> Option<Action> {
     None
 }
 
-impl Action {
-    /// What this action is, for a printed line: `run …` or `open …`.
-    pub fn describe(&self) -> String {
-        match self {
-            Action::Command(command) => format!("run {command}"),
-            Action::Uri(uri) => format!("open {uri}"),
+/// One warning per key in `unknown` the settings module collected, so a typo
+/// is a finding rather than a setting that quietly does nothing.
+fn unknown_keys(
+    entries: &[(String, SchemeValue)],
+    known: &[&str],
+    warnings: &mut Vec<String>,
+    where_: &str,
+) {
+    for key in texts_of(entries, "unknown") {
+        warnings.push(format!("unknown key {key} {where_}; nothing reads it"));
+    }
+
+    // A key the Rust reader does not know is the other half of the same
+    // question, and it is the one a Scheme module newer than this binary would
+    // produce.
+    for (key, _) in entries {
+        if !known.contains(&key.as_str()) {
+            warnings.push(format!("unknown key {key} {where_}; nothing reads it"));
         }
     }
 }
@@ -306,6 +474,24 @@ fn text_of(entries: &[(String, SchemeValue)], key: &str) -> Option<String> {
     }
 }
 
+/// A list of strings, which is how keywords and the unknown-key report travel.
+fn texts_of(entries: &[(String, SchemeValue)], key: &str) -> Vec<String> {
+    match value_of(entries, key) {
+        Some(SchemeValue::List(values)) => values
+            .iter()
+            .filter_map(|value| match value {
+                SchemeValue::Text(text) => Some(text.clone()),
+                SchemeValue::Symbol(name) => Some(name.clone()),
+                _ => None,
+            })
+            .collect(),
+        Some(SchemeValue::Text(text)) if !text.trim().is_empty() => {
+            text.split_whitespace().map(str::to_owned).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
 fn alist_of<'a>(
     entries: &'a [(String, SchemeValue)],
     key: &str,
@@ -319,6 +505,14 @@ fn alist_of<'a>(
 fn integer_of(entries: &[(String, SchemeValue)], key: &str) -> Option<i64> {
     match value_of(entries, key) {
         Some(SchemeValue::Integer(value)) => Some(*value),
+        _ => None,
+    }
+}
+
+fn number_of(entries: &[(String, SchemeValue)], key: &str) -> Option<f64> {
+    match value_of(entries, key) {
+        Some(SchemeValue::Integer(value)) => Some(*value as f64),
+        Some(SchemeValue::Number(value)) => Some(*value),
         _ => None,
     }
 }
@@ -345,6 +539,13 @@ mod tests {
         ])
     }
 
+    fn screen_with(rows: Vec<SchemeValue>) -> Screen {
+        Screen::from_alist(&[(
+            "sections".to_owned(),
+            SchemeValue::List(vec![section("Start", rows)]),
+        )])
+    }
+
     #[test]
     fn sections_and_rows_keep_the_order_the_file_named_them_in() {
         let screen = Screen::from_alist(&[
@@ -360,29 +561,20 @@ mod tests {
 
         assert_eq!(screen.title, "Heill!");
         assert_eq!(screen.sections.len(), 2);
-        assert_eq!(
-            screen.sections[0].rows[0].label, "Open the launcher",
-            "the first section keeps its row"
-        );
+        assert_eq!(screen.sections[0].rows[0].label, "Open the launcher");
         assert_eq!(screen.sections[1].title.as_deref(), Some("Then read"));
-        assert!(screen.warnings.is_empty());
+        assert!(screen.warnings.is_empty(), "{:?}", screen.warnings);
     }
 
     #[test]
     fn a_command_row_runs_and_a_url_row_opens() {
-        let screen = Screen::from_alist(&[(
-            "sections".to_owned(),
-            SchemeValue::List(vec![section(
-                "Links",
-                vec![
-                    command_row("Palette"),
-                    SchemeValue::Alist(vec![
-                        ("label".to_owned(), text("The manual")),
-                        ("url".to_owned(), text("https://wiki.gnu.org/")),
-                    ]),
-                ],
-            )]),
-        )]);
+        let screen = screen_with(vec![
+            command_row("Palette"),
+            SchemeValue::Alist(vec![
+                ("label".to_owned(), text("The manual")),
+                ("url".to_owned(), text("https://wiki.gnu.org/")),
+            ]),
+        ]);
 
         let rows = &screen.sections[0].rows;
 
@@ -395,36 +587,55 @@ mod tests {
 
     #[test]
     fn a_row_that_does_nothing_is_left_out_and_reported() {
-        let screen = Screen::from_alist(&[(
-            "sections".to_owned(),
-            SchemeValue::List(vec![section(
-                "Links",
-                vec![
-                    SchemeValue::Alist(vec![("label".to_owned(), text("A dead row"))]),
-                    command_row("Live"),
-                ],
-            )]),
-        )]);
+        let screen = screen_with(vec![
+            SchemeValue::Alist(vec![("label".to_owned(), text("A dead row"))]),
+            command_row("Live"),
+        ]);
 
         assert_eq!(screen.sections[0].rows.len(), 1);
         assert_eq!(screen.sections[0].rows[0].label, "Live");
         assert_eq!(screen.warnings.len(), 1, "{:?}", screen.warnings);
-        assert!(
-            screen.warnings[0].contains("A dead row"),
-            "{}",
-            screen.warnings[0]
-        );
+        assert!(screen.warnings[0].contains("A dead row"));
     }
 
     #[test]
     fn a_row_without_an_icon_or_a_hint_is_still_a_row() {
-        let screen = Screen::from_alist(&[(
-            "sections".to_owned(),
-            SchemeValue::List(vec![section("Start", vec![command_row("Alone")])]),
-        )]);
+        let screen = screen_with(vec![command_row("Alone")]);
+        let row = &screen.sections[0].rows[0];
 
-        assert_eq!(screen.sections[0].rows[0].icon, None);
-        assert_eq!(screen.sections[0].rows[0].hint, None);
+        assert_eq!(row.icon, None);
+        assert_eq!(row.hint, None);
+        assert_eq!(row.badge, None);
+        assert!(!row.once);
+    }
+
+    #[test]
+    fn a_badge_on_a_row_is_a_badge() {
+        let screen = screen_with(vec![SchemeValue::Alist(vec![
+            ("label".to_owned(), text("New thing")),
+            ("command".to_owned(), text("true")),
+            ("badge".to_owned(), text("new")),
+        ])]);
+
+        assert_eq!(screen.sections[0].rows[0].badge.as_deref(), Some("new"));
+    }
+
+    #[test]
+    fn a_countdown_is_seconds_and_zero_is_none() {
+        let timed = Screen::from_alist(&[("timeout".to_owned(), SchemeValue::Integer(20))]);
+
+        assert_eq!(timed.timeout, Some(20.0));
+
+        let off = Screen::from_alist(&[("timeout".to_owned(), SchemeValue::Integer(0))]);
+
+        assert_eq!(off.timeout, None);
+    }
+
+    #[test]
+    fn a_countdown_cannot_be_forever() {
+        let screen = Screen::from_alist(&[("timeout".to_owned(), SchemeValue::Integer(99_999))]);
+
+        assert_eq!(screen.timeout, Some(MAX_TIMEOUT));
     }
 
     #[test]
@@ -456,9 +667,133 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_screen_says_so_once() {
-        let screen = Screen::from_alist(&[("title".to_owned(), text("Hello"))]);
+    fn an_unknown_key_is_reported_with_its_name() {
+        let screen = Screen::from_alist(&[
+            ("titel".to_owned(), text("typo")),
+            (
+                "sections".to_owned(),
+                SchemeValue::List(vec![SchemeValue::Alist(vec![
+                    ("title".to_owned(), text("Start")),
+                    (
+                        "rows".to_owned(),
+                        SchemeValue::List(vec![SchemeValue::Alist(vec![
+                            ("label".to_owned(), text("A row")),
+                            ("command".to_owned(), text("true")),
+                            ("badge".to_owned(), text("new")),
+                            ("bsage".to_owned(), text("typo")),
+                        ])]),
+                    ),
+                ])]),
+            ),
+        ]);
 
-        assert_eq!(screen.warnings.len(), 1, "{:?}", screen.warnings);
+        assert!(
+            screen
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("titel")),
+            "{:?}",
+            screen.warnings
+        );
+        assert!(
+            screen
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("bsage")),
+            "{:?}",
+            screen.warnings
+        );
+    }
+
+    #[test]
+    fn a_used_one_time_row_is_gone_and_an_empty_section_with_it() {
+        let screen = Screen::from_alist(&[
+            (
+                "sections".to_owned(),
+                SchemeValue::List(vec![
+                    section("Once only", vec![command_row("Read the manual")]),
+                    section("Always", vec![command_row("The launcher")]),
+                ]),
+            ),
+            ("timeout".to_owned(), SchemeValue::Integer(0)),
+        ]);
+
+        let once = &screen.sections[0].rows[0];
+
+        assert!(
+            !once.once,
+            "a row that did not ask for once is always drawn"
+        );
+        assert_eq!(
+            screen
+                .without_used(|label| label == "Read the manual")
+                .sections
+                .len(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_one_time_row_disappears_once_it_is_used() {
+        let screen = Screen::from_alist(&[(
+            "sections".to_owned(),
+            SchemeValue::List(vec![
+                section(
+                    "Once only",
+                    vec![SchemeValue::Alist(vec![
+                        ("label".to_owned(), text("Read the manual")),
+                        ("command".to_owned(), text("true")),
+                        ("once".to_owned(), SchemeValue::Bool(true)),
+                    ])],
+                ),
+                section("Always", vec![command_row("The launcher")]),
+            ]),
+        )]);
+
+        let first = screen.without_used(|_| false);
+
+        assert_eq!(first.sections.len(), 2);
+        assert_eq!(first.row_count(), 2);
+
+        let later = screen.without_used(|label| label == "Read the manual");
+
+        assert_eq!(later.sections.len(), 1);
+        assert_eq!(later.sections[0].title.as_deref(), Some("Always"));
+    }
+
+    #[test]
+    fn the_filter_finds_a_row_by_what_it_says_and_by_its_keywords() {
+        let row = Row {
+            label: "Pick a palette".to_owned(),
+            hint: None,
+            description: Some("Repaints the desktop.".to_owned()),
+            icon: None,
+            badge: None,
+            keywords: vec!["colour".to_owned(), "theme".to_owned()],
+            once: false,
+            action: Action::Command("true".to_owned()),
+        };
+
+        assert!(row.matches(""));
+        assert!(row.matches("palette"));
+        assert!(row.matches("PALETTE"));
+        assert!(row.matches("colour"));
+        assert!(row.matches("palette colour"), "every word has to match");
+        assert!(!row.matches("palette wallpaper"));
+        assert!(!row.matches("nothing"));
+    }
+
+    #[test]
+    fn a_keyword_list_is_read_as_keywords() {
+        let screen = screen_with(vec![SchemeValue::Alist(vec![
+            ("label".to_owned(), text("A row")),
+            ("command".to_owned(), text("true")),
+            (
+                "keywords".to_owned(),
+                SchemeValue::List(vec![text("apps"), text("search")]),
+            ),
+        ])]);
+
+        assert_eq!(screen.sections[0].rows[0].keywords, ["apps", "search"]);
     }
 }

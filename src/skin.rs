@@ -58,6 +58,22 @@ impl Default for Skin {
 }
 
 impl Skin {
+    /// The keys a skin names itself, as they appear in the alist the settings
+    /// module builds.  A key outside this list is a setting doing nothing, and
+    /// the decoder reports it.
+    pub const KEYS: &'static [&'static str] = &[
+        "background",
+        "foreground",
+        "accent",
+        "border_color",
+        "veil",
+        "radius",
+        "opacity",
+        "font",
+        "font_size",
+        "unknown",
+    ];
+
     /// Apply the alist `(skin ...)` returned.  Unknown keys are ignored, so a
     /// newer Scheme module can carry keys an older Rust side does not know.
     pub fn from_alist(entries: &[(String, SchemeValue)]) -> Self {

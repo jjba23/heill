@@ -23,28 +23,27 @@
 ;;              #:rows (list (row #:label "Open the launcher"
 ;;                                #:hint "Super+Space"
 ;;                                #:icon "system-search-symbolic"
+;;                                #:keywords '("apps" "search")
 ;;                                #:command "hittir --launcher")))))
 ;;
 ;; Every constructor returns the plain alist the Rust side decodes, so this
 ;; module is the whole contract: no field is added in Rust that a settings file
-;; cannot name, and a key this page does not know still travels in the alist.
+;; cannot name.
 ;;
-;; The callback shape is the one the other programs of this desktop use:
-;; `heill!' writes the screen, `heill-snapshot->alist' answers it, and
-;; `reset-heill!' is what the reader calls before it evaluates a file, so a file
-;; that sets only some of what a previous one set cannot inherit the rest.
+;; The constructors are written with `#:rest' rather than `#:key' for one
+;; reason: a keyword a constructor does not know is collected instead of
+;; silently dropped, so `heill --check-config' can name the typo that would
+;; otherwise be a setting doing nothing.  That is why every one of them carries
+;; an `unknown' entry, and why a misspelt #:accsent is a finding rather than a
+;; shrug.
 ;;
-;; Two defaults worth knowing, because they are the two everyone changes.  A
-;; skin with no `foreground' takes whichever ink reads against its own
-;; background, measured by the Rust side rather than guessed here.  And a
-;; section's rows are drawn in the order a file lists them, so the first row is
-;; the first thing a person can click.
-;;
-;; The screen is not where dismissal lives.  Ticking the footer's checkbox
-;; writes a marker under `$XDG_STATE_HOME/heill', which is machine state rather
-;; than configuration: a settings file may say `#:show-at-login #f' for a
-;; machine that never wants the screen, and the checkbox says it for the login
-;; after this one.
+;; The window's behaviour keys are the ones worth knowing.  `#:timeout' closes
+;; the card after that many seconds, and any hand on the keyboard or the pointer
+;; stops the clock - a welcome screen may hurry, it may not disappear while
+;; somebody is reading it.  A row's `#:once' hides it after it has been run, so
+;; the manual is offered on the first login and not on the hundredth.  And
+;; `#:keywords' is what the filter finds a row by, for the words a label does
+;; not say: a row called "Pick a palette" is found by "colour" or "theme".
 
 ;;; Code:
 
@@ -71,6 +70,36 @@
         ((string? key) (string->symbol key))
         (else (string->symbol (simple-format #f "~a" key)))))
 
+(define (option-ref options key default)
+  "Return the value of KEY in the flat keyword list OPTIONS, or DEFAULT.
+
+A keyword with no value after it is a malformed call, and it reads as DEFAULT
+rather than as the keyword beside it."
+  (let loop ((rest options))
+    (cond ((null? rest) default)
+          ((null? (cdr rest)) default)
+          ((eq? (car rest) key) (cadr rest))
+          (else (loop (cddr rest))))))
+
+(define (option-given? options key)
+  "Return whether KEY was passed in OPTIONS at all."
+  (let loop ((rest options))
+    (cond ((null? rest) #f)
+          ((null? (cdr rest)) #f)
+          ((eq? (car rest) key) #t)
+          (else (loop (cddr rest))))))
+
+(define (option-unknown options known)
+  "Return the keywords in OPTIONS that are not in KNOWN, as symbols.
+
+This is the report a typo turns into: `#:accsent' is a setting doing nothing,
+and a screen that silently ignores it is a screen that lies about what it read."
+  (let loop ((rest options) (unknown '()))
+    (cond ((null? rest) (reverse unknown))
+          ((null? (cdr rest)) (reverse unknown))
+          ((memq (car rest) known) (loop (cddr rest) unknown))
+          (else (loop (cddr rest) (cons (key->symbol (car rest)) unknown))))))
+
 (define (alist-set alist key value)
   "Return ALIST with KEY bound to VALUE, in one place, at the front."
   (cons (cons key value)
@@ -79,21 +108,20 @@
                 ((eq? (caar rest) key) (loop (cdr rest)))
                 (else (cons (car rest) (loop (cdr rest))))))))
 
+(define (alist-ref alist key default)
+  "Return the value ALIST holds under KEY, or DEFAULT."
+  (let ((entry (assq key alist)))
+    (if entry (cdr entry) default)))
+
 ;; ---------------------------------------------------------------------------
 ;; The skin
 ;; ---------------------------------------------------------------------------
 
-(define* (skin #:key
-               (background "#161a24")
-               (foreground #f)
-               (accent "#7aa2f7")
-               (border-color "rgba(255, 255, 255, 0.10)")
-               (veil "rgba(0, 0, 0, 0.45)")
-               (radius 20)
-               (opacity 0.95)
-               (font #f)
-               (font-size "11pt")
-               #:allow-other-keys)
+(define %skin-keys
+  '(#:background #:foreground #:accent #:border-color #:veil #:radius
+    #:opacity #:font #:font-size))
+
+(define* (skin #:rest options)
   "Describe the material the card is drawn with.
 
 BACKGROUND, ACCENT, BORDER-COLOR and VEIL are CSS colours.  FOREGROUND is the
@@ -108,31 +136,30 @@ used, which is what the session's fontconfig already decided.
 
 Every default here is the value `heill::skin::Skin::default' holds, so a
 settings file that names one key changes one thing."
-  (list (cons 'background background)
-        (cons 'foreground foreground)
-        (cons 'accent accent)
+  (list (cons 'background (option-ref options #:background "#161a24"))
+        (cons 'foreground (option-ref options #:foreground #f))
+        (cons 'accent (option-ref options #:accent "#7aa2f7"))
         ;; The keys the Rust decoder spells with an underscore keep that
         ;; spelling here, so there is one name on the wire and a keyword that
         ;; reads well in Scheme.
-        (cons 'border_color border-color)
-        (cons 'veil veil)
-        (cons 'radius radius)
-        (cons 'opacity opacity)
-        (cons 'font font)
-        (cons 'font_size font-size)))
+        (cons 'border_color
+              (option-ref options #:border-color "rgba(255, 255, 255, 0.10)"))
+        (cons 'veil (option-ref options #:veil "rgba(0, 0, 0, 0.45)"))
+        (cons 'radius (option-ref options #:radius 20))
+        (cons 'opacity (option-ref options #:opacity 0.95))
+        (cons 'font (option-ref options #:font #f))
+        (cons 'font_size (option-ref options #:font-size "11pt"))
+        (cons 'unknown (option-unknown options %skin-keys))))
 
 ;; ---------------------------------------------------------------------------
 ;; Sections and rows
 ;; ---------------------------------------------------------------------------
 
-(define* (row #:key
-              (label "")
-              (hint #f)
-              (description #f)
-              (icon #f)
-              (command #f)
-              (url #f)
-              #:allow-other-keys)
+(define %row-keys
+  '(#:label #:description #:hint #:icon #:command #:url #:keywords #:badge
+    #:once))
+
+(define* (row #:rest options)
   "Describe one row: what it says, and what it does.
 
 LABEL is the line a person reads.  DESCRIPTION is a sentence under it, and HINT
@@ -143,23 +170,43 @@ name; a theme without it draws the row without one.
 COMMAND is a shell line, run with sh -c in a session of its own; URL is an
 address, opened by the desktop's default handler.  A row names one of the two -
 COMMAND wins if it names both - and a row that names neither is left out of the
-screen and reported by `heill --check-config'."
-  (list (cons 'label label)
-        (cons 'hint hint)
-        (cons 'description description)
-        (cons 'icon icon)
-        (cons 'command command)
-        (cons 'url url)))
+screen and reported by `heill --check-config'.
 
-(define* (section #:key (title #f) (description #f) (rows '()) #:allow-other-keys)
+KEYWORDS is a list of words the filter finds the row by, for what the label does
+not say: a row called Pick a palette is found by colour or theme.  BADGE is a
+small pill drawn beside the label - the word new on a row a machine has just
+started offering, and nothing on the rest.
+
+ONCE hides the row after it has been run, so a screen can offer the manual on
+the first login and stop offering it afterwards.  The answer is kept under
+$XDG_STATE_HOME/heill, and `heill --reset-used' brings the rows back."
+  (list (cons 'label (option-ref options #:label ""))
+        (cons 'description (option-ref options #:description #f))
+        (cons 'hint (option-ref options #:hint #f))
+        (cons 'icon (option-ref options #:icon #f))
+        (cons 'command (option-ref options #:command #f))
+        (cons 'url (option-ref options #:url #f))
+        (cons 'keywords
+              (let ((keywords (option-ref options #:keywords '())))
+                (if (list? keywords) keywords '())))
+        (cons 'badge (option-ref options #:badge #f))
+        (cons 'once (if (option-ref options #:once #f) #t #f))
+        (cons 'unknown (option-unknown options %row-keys))))
+
+(define %section-keys '(#:title #:description #:rows))
+
+(define* (section #:rest options)
   "Describe one group of rows.
 
 TITLE is the heading above them and DESCRIPTION the sentence under it.  ROWS
 are `(row ...)' forms, drawn in the order they are listed.  A section with no
 row a card can draw is left out of the screen rather than drawn empty."
-  (list (cons 'title title)
-        (cons 'description description)
-        (cons 'rows (if (list? rows) rows '()))))
+  (list (cons 'title (option-ref options #:title #f))
+        (cons 'description (option-ref options #:description #f))
+        (cons 'rows
+              (let ((rows (option-ref options #:rows '())))
+                (if (list? rows) rows '())))
+        (cons 'unknown (option-unknown options %section-keys))))
 
 ;; ---------------------------------------------------------------------------
 ;; The built-in screen
@@ -176,29 +223,37 @@ row a card can draw is left out of the screen rather than drawn empty."
               "Heill is Old Norse for hail, and for being whole.")
         (cons 'skin (skin))
         (cons 'sections
-              (list (section #:title "Where to go from here"
-                             #:description
-                             "Each row does what it says, and the chord beside it does the same from the keyboard."
-                             #:rows
-                             (list (row #:label "Edit this screen"
-                                        #:icon "document-edit-symbolic"
-                                        #:description
-                                        "It is a Scheme file, and heill evaluates it itself."
-                                        #:command
-                                        "sh -c '${EDITOR:-xdg-open} \"${XDG_CONFIG_HOME:-$HOME/.config}/heill/settings.scm\"'")
-                                   (row #:label "Guile, the language behind this screen"
-                                        #:icon "text-x-generic-symbolic"
-                                        #:url "https://www.gnu.org/software/guile/")
-                                   (row #:label "Wayland, the protocol under it"
-                                        #:icon "video-display-symbolic"
-                                        #:url "https://wayland.freedesktop.org/")))))
+              (list (section
+                     #:title "Where to go from here"
+                     #:description
+                     "Each row does what it says, and the chord beside it does the same from the keyboard."
+                     #:rows
+                     (list (row #:label "Edit this screen"
+                                #:icon "document-edit-symbolic"
+                                #:description
+                                "It is a Scheme file, and heill evaluates it itself."
+                                #:keywords '("settings" "scheme" "config")
+                                #:command
+                                "sh -c '${EDITOR:-xdg-open} \"${XDG_CONFIG_HOME:-$HOME/.config}/heill/settings.scm\"'")
+                           (row #:label "Guile, the language behind this screen"
+                                #:icon "text-x-generic-symbolic"
+                                #:keywords '("lisp" "manual" "docs")
+                                #:url "https://www.gnu.org/software/guile/")
+                           (row #:label "Wayland, the protocol under it"
+                                #:icon "video-display-symbolic"
+                                #:keywords '("compositor" "docs")
+                                #:url "https://wayland.freedesktop.org/")))))
         (cons 'dismiss "Never show this again")
         (cons 'close "Let's go")
         (cons 'width 780)
         (cons 'height 760)
+        ;; Zero is off.  A countdown is for a screen a person asked to be shown
+        ;; at login, not for one they opened themselves.
+        (cons 'timeout 0)
         ;; The keys Rust spells with an underscore keep that spelling.
         (cons 'show_at_login #t)
-        (cons 'extra_css "")))
+        (cons 'extra_css "")
+        (cons 'unknown '())))
 
 ;; ---------------------------------------------------------------------------
 ;; The entry point
@@ -206,20 +261,18 @@ row a card can draw is left out of the screen rather than drawn empty."
 
 (define *screen* (default-screen))
 
-(define* (heill!
-          #:key
-          (title %unset)
-          (greeting %unset)
-          (subtitle %unset)
-          (skin %unset)
-          (sections %unset)
-          (dismiss %unset)
-          (close %unset)
-          (width %unset)
-          (height %unset)
-          (show-at-login %unset)
-          (extra-css %unset)
-          #:allow-other-keys)
+(define %screen-keys
+  '(#:title #:greeting #:subtitle #:skin #:sections #:dismiss #:close #:width
+    #:height #:timeout #:show-at-login #:extra-css))
+
+(define (wire-key key)
+  "Return the symbol KEY travels to the Rust reader as."
+  (case key
+    ((#:show-at-login) 'show_at_login)
+    ((#:extra-css) 'extra_css)
+    (else (key->symbol key))))
+
+(define* (heill! #:rest options)
   "Say what this screen is.
 
 Every key is optional, and one that is left out keeps what the built-in screen
@@ -231,25 +284,28 @@ DISMISS is the footer checkbox's label, or `#f' for no checkbox at all.  CLOSE
 is the footer button's label.  WIDTH and HEIGHT are the card's largest size in
 pixels, which is a cap rather than a promise: the card grows with its rows.
 
-SHOW-AT-LOGIN is whether a session should draw this screen at all; `#f' is a
-settings file saying this machine does not want it, which is a render and not
-the checkbox.  EXTRA-CSS is appended to the card's stylesheet last, for the
-things a skin does not name."
-  (define (set!* key value)
-    (unless (eq? value %unset)
-      (set! *screen* (alist-set *screen* key value))))
-
-  (set!* 'title title)
-  (set!* 'greeting greeting)
-  (set!* 'subtitle subtitle)
-  (set!* 'skin skin)
-  (set!* 'sections sections)
-  (set!* 'dismiss dismiss)
-  (set!* 'close close)
-  (set!* 'width width)
-  (set!* 'height height)
-  (set!* 'show_at_login (and show-at-login #t))
-  (set!* 'extra_css extra-css)
+TIMEOUT closes the screen that many seconds after it appears; zero is off, and
+any key, click or scroll stops the clock.  SHOW-AT-LOGIN is whether a session
+should draw this screen at all; `#f' is a settings file saying this machine does
+not want it, which is a render and not the checkbox.  EXTRA-CSS is appended to
+the card's stylesheet last, for the things a skin does not name."
+  (for-each (lambda (key)
+              (let ((value (option-ref options key %unset)))
+                (unless (eq? value %unset)
+                  (set! *screen*
+                        (alist-set *screen* (wire-key key)
+                                   ;; A boolean said out loud: anything truthy
+                                   ;; is #t, and the renderer reads a boolean
+                                   ;; rather than a keyword or a number.
+                                   (if (eq? key #:show-at-login)
+                                     (if value #t #f)
+                                     value))))))
+            %screen-keys)
+  (let ((unknown (option-unknown options %screen-keys)))
+    (unless (null? unknown)
+      (set! *screen*
+            (alist-set *screen* 'unknown
+                       (append (alist-ref *screen* 'unknown '()) unknown)))))
   (heill-snapshot->alist))
 
 (define (heill-snapshot->alist)

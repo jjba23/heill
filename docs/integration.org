@@ -1,8 +1,10 @@
 #+title: Starting it at login, and living with the answer
 #+author: Josep Bigorra
 #+email: jjbigorra@gmail.com
-#+options: toc:2 num:nil
+#+options: toc:nil num:nil
 #+language: en
+
+[[file:../README.org][← Back to the README]]
 
 =heill= is a program, not a service: it starts, draws one card, and exits when
 the card closes.  That shapes everything about how a session starts it.
@@ -62,30 +64,32 @@ are decided in Scheme before heill ever runs:
  #:sections (list (section #:title "Start here"
                           #:rows (list (row #:label "Pick a palette"
                                              #:hint "Super+Shift+C"
+                                             #:keywords '("colour" "theme")
                                              #:command "hittir --menu ~/.local/bin/heks-theme-menu")))))
 #+end_src
 
-A render never touches the dismissal marker, so re-rendering the desktop does
-not bring back a screen somebody asked to be rid of.  A machine that should
-never show it at all says =#:show-at-login #f= in the render instead.
+A render never touches the dismissal marker or the used-rows file, so
+re-rendering the desktop does not bring back a screen somebody asked to be rid
+of.  A machine that should never show it at all says =#:show-at-login #f= in the
+render instead.
 
-* The dismissal marker
+* State
 
 | Thing | Value |
 |-------+-------|
-| Path | =$XDG_STATE_HOME/heill/dismissed=, or =~/.local/state/heill/dismissed= |
-| Written by | the footer checkbox, or =heill --dismiss= |
-| Removed by | unticking the checkbox, or =heill --reset= |
-| Read by | =heill= at startup, unless =--show= |
+| Dismissal marker | =$XDG_STATE_HOME/heill/dismissed=, or =~/.local/state/heill/dismissed= |
+| Rows already run | =$XDG_STATE_HOME/heill/used=, one label per line |
+| Written by | the footer checkbox, a one-time row, =heill --dismiss= |
+| Removed by | unticking the checkbox, =heill --reset=, =heill --reset-used= |
 
-The file is a small text file that says what it is, so a person who finds it
-with =ls= can read what wrote it and what removes it.  It is state rather than
+The files are small text that says what it is, so a person who finds them with
+=ls= can read what wrote them and what removes them.  They are state rather than
 configuration because the settings file belongs to whatever rendered it: a
 program that rewrote your settings to remember an answer would be fighting the
 renderer, and the next render would undo it anyway.
 
-=HEILL_STATE_DIR= names another directory for the marker - a test, or a
-session that keeps its state somewhere of its own.
+=HEILL_STATE_DIR= names another directory for both - a test, or a session that
+keeps its state somewhere of its own.
 
 * The card on screen
 
@@ -95,10 +99,54 @@ zone of zero.  That is what makes it modal without a second window manager: the
 compositor hands it the keys, the wash dims whatever is behind it, and a click
 outside the card lands on the wash rather than on the desktop.
 
-There are three ways out, and all of them are the same close: the footer's
-button, =Esc=, and a click on the wash.  A row is a close too - it runs what it
-names and then gets out of the way, so what it opened is what you are looking
-at.
+The namespace is =heill=, which is how a compositor rule finds it.  Under niri:
+
+#+begin_src kdl
+layer-rule {
+    match namespace="^heill$"
+    background-effect {
+        blur true
+    }
+}
+#+end_src
+
+** The keys
+
+| Key | What it does |
+|-----+--------------|
+| any character | starts (or adds to) the filter, wherever the focus is |
+| =↑= / =↓= | move through the rows the filter is drawing |
+| =Enter= | run the focused row, or the first match when the filter has the focus |
+| =Esc= | clear the filter; on an empty filter, close the card |
+| =Space= | activate the focused row, as a button does |
+| =Tab= | the same walk, through the row buttons in the card's order |
+| the footer's button | close |
+| a click outside the card | close |
+
+The filter matches every whitespace-separated word against the label, the
+description and the row's keywords, so =pick wall= finds *Pick a wallpaper*.
+A query that matches nothing says so rather than leaving an empty card, and a
+section whose rows are all filtered away takes its heading with it.
+
+** Rows and the aftermath
+
+A row is run and the card closes, so what it opened is what you are looking at
+afterwards.  A command runs with =sh -c= in a session of its own, so the program
+outlives the screen; an address goes to the desktop's default handler.  A row
+the settings mark =#:once= is written to the used-rows file as it runs.
+
+** A save redraws the card
+
+The card watches the settings file it was read from.  Save it and the screen is
+re-read and redrawn - the same way a bar or a card watches its own file - so a
+person editing their welcome screen sees the result without logging in again.
+A file that does not read leaves the card as it is and says why on stderr: an
+editor that writes in two steps must not take the card away between them.
+
+** The countdown
+
+A settings file with =#:timeout 30= draws a thin line above the footer and
+closes the card when it runs out.  Any key or click stops the clock for good.
 
 What heill does not do, and does not need to:
 
@@ -106,11 +154,11 @@ What heill does not do, and does not need to:
   compositor never tiles it, so no window rule is needed and no rule can break
   it.
 - *It does not blur the desktop itself.*  The veil is a colour.  A compositor
-  rule that blurs what is behind a layer surface - niri's =background-effect=,
-  Hyprland's =blurls= - applies to the card on its own, because the surface is
-  the card and the wash.
+  rule that blurs what is behind a layer surface applies to the card on its
+  own, because the surface is the card and the wash.
 - *It does not stay resident.*  No daemon, no socket, no second copy of the
-  state.  =--dismiss=, =--reset= and =--print-config= are separate short runs.
+  state.  =--dismiss=, =--reset=, =--reset-used= and =--print-config= are
+  separate short runs.
 
 Without layer-shell - X11, a nested compositor, a harness with no compositor -
 the same card is an ordinary undecorated window, so the program still says what
@@ -121,6 +169,6 @@ it has to say where layer-shell is not available.
 | Variable | What it does |
 |----------+--------------|
 | =HEILL_SCHEME_DIR= | where =(heill config)= is read from, before the installed and system paths |
-| =HEILL_STATE_DIR= | where the dismissal marker lives |
+| =HEILL_STATE_DIR= | where the dismissal marker and the used-rows file live |
 | =XDG_CONFIG_HOME= | the directory =heill/settings.scm= is found under |
-| =XDG_STATE_HOME= | the directory =heill/dismissed= is found under |
+| =XDG_STATE_HOME= | the directory =heill/= is found under |

@@ -21,6 +21,7 @@ heill                        # the screen, unless it was dismissed
 heill --show                 # the screen, dismissed or not
 heill --dismiss              # never show it at login again
 heill --reset                # show it at login again
+heill --reset-used           # offer the one-time rows again
 heill --print-config         # what the settings decode into, without a display
 heill --check-config         # what a card cannot draw; exits non-zero on a finding
 heill --dump-default-config  # a complete settings file to start from
@@ -31,8 +32,8 @@ heill --help
 
 =--print-config= and =--check-config= are the two worth knowing while you
 write a settings file: the first shows what heill understood, in the order the
-card draws it, and the second names every row that would be left out and every
-address that names no scheme.
+card draws it, and the second names every row that would be left out, every
+address that names no scheme and every key nothing reads.
 
 * Where things live
 
@@ -40,6 +41,7 @@ address that names no scheme.
 |------|------------|
 | =$XDG_CONFIG_HOME/heill/settings.scm= | the settings file, read when the program starts |
 | =$XDG_STATE_HOME/heill/dismissed= | the "never show this again" marker |
+| =$XDG_STATE_HOME/heill/used= | the one-time rows that have been run |
 | =$PREFIX/share/guile/site/3.0/heill/= | =(heill config)=, the language the settings file imports |
 | =$PREFIX/share/doc/heill/= | this manual, the README, the NEWS and the licence |
 

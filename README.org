@@ -11,7 +11,7 @@
 [[./badges/license-mit.svg]] [[./badges/rust-1.92+.svg]] [[./badges/gtk4.svg]] [[./badges/guile-3.0.svg]] [[./badges/wayland-layer-shell.svg]]
 [[./badges/nix-recipe.svg]] [[./badges/guix-recipe.svg]]
 
-#+caption: The card, as rendered by heill and composited onto a neutral backdrop: the greeting, the sections, one row per thing worth knowing, the chord that does the same from the keyboard, and the checkbox that ends it.
+#+caption: The card, as rendered by heill and composited onto a neutral backdrop: the greeting, the filter, the sections, one row per thing worth knowing, the chord that does the same from the keyboard, a one-time row, a badge, and the checkbox that ends it.
 #+attr_html: :width 100%
 [[file:docs/screenshot.png]]
 
@@ -42,6 +42,18 @@ there is nothing to click through in between.
 - *It teaches the keys it is a shortcut for.*  Every row can carry the chord
   that does the same thing - =Super+Space= beside *The launcher* - so the screen
   is a cheatsheet you can click.
+- *A card you can type at.*  The filter narrows the rows as you type, wherever
+  the focus is; the arrows walk them, =Enter= runs, =Esc= clears and then
+  closes.  It behaves like the launcher beside it, so the hand learns nothing
+  new.
+- *Rows that mark themselves.*  A row can carry a =new= badge, answer keywords
+  its label does not say (=colour= finds *Pick a palette*), or ask to be shown
+  only once - the manual is offered on the first login, not the hundredth.
+- *A clock that knows when to stop.*  A settings file may put the card on a
+  countdown, and any key or click stops it: a welcome screen may hurry, it may
+  not vanish while somebody is reading it.
+- *A save redraws it.*  The card watches its own settings file, the way the bar
+  and the cards do, so editing the welcome screen shows the result immediately.
 - *Nothing is a mock-up.*  A row runs a shell line or opens an address; the
   row's own tooltip says which, before you click it.
 - *Configuration you can read.*  =~/.config/heill/settings.scm= is Scheme, and
@@ -133,7 +145,7 @@ recipe stages into), =--binary PATH= and =--no-build=.
 #+begin_src shell
 heill --dump-default-config > ~/.config/heill/settings.scm
 heill --check-config           # says what a card cannot draw, if anything
-heill --show                   # the screen
+heill --show                   # the screen: type to filter, arrows move, Enter runs
 #+end_src
 
 The settings file is Scheme:
@@ -167,11 +179,13 @@ Every key is optional, and one you leave out keeps the built-in screen's value.
 | =heill --dismiss= | writes that marker |
 | =heill --reset= | deletes it |
 | =#:show-at-login #f= | a settings file that never wants the screen |
+| =heill --reset-used= | forgets which one-time rows have been run |
 
 The marker is state rather than configuration on purpose: a session that
 renders your settings file keeps working, and a render never un-dismisses a
-screen you asked to be rid of.  =HEILL_STATE_DIR= names another directory for
-it.
+screen you asked to be rid of.  The same directory holds =used=, the rows a
+settings file marked =#:once= have already run.  =HEILL_STATE_DIR= names another
+directory for both.
 
 * The card
 

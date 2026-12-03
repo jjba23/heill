@@ -6,9 +6,10 @@
 //! The screen's stylesheet, written from the [skin](crate::skin::Skin).
 //!
 //! One function owns the card's whole look, so the material a palette names in
-//! Scheme reaches every part of it: the pane, the ink, the keycaps, the focus
-//! ring and the one filled button.  A skin that names no face inherits the
-//! desktop's, which is what a session's fontconfig already decided.
+//! Scheme reaches every part of it: the pane, the ink, the keycaps, the filter
+//! field, the badges, the countdown and the one filled button.  A skin that
+//! names no face inherits the desktop's, which is what a session's fontconfig
+//! already decided.
 //!
 //! Everything is expressed against the skin rather than beside it.  A hover is
 //! the ink laid over the pane at a fraction, not a white wash; a keycap is the
@@ -17,7 +18,7 @@
 //! nobody designed this screen for still reads.
 
 use crate::screen::Screen;
-use crate::skin::with_alpha;
+use crate::skin::{readable_ink, with_alpha};
 
 /// The whole stylesheet: the skin, then whatever `extra_css` appended.
 pub fn stylesheet(screen: &Screen) -> String {
@@ -27,6 +28,8 @@ pub fn stylesheet(screen: &Screen) -> String {
     let radius = skin.radius;
     let row_radius = radius.saturating_sub(6).max(8);
     let button_radius = radius.saturating_sub(8).max(8);
+    let field_radius = radius.saturating_sub(10).max(8);
+    let on_accent = readable_ink(&skin.accent);
     let face = match &skin.font {
         Some(face) => format!("font-family: {};", css_string(face)),
         None => String::new(),
@@ -48,7 +51,7 @@ window.heill-window {{
     border-radius: {radius}px;
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42);
     color: {ink};
-    padding: 30px 32px 22px 32px;
+    padding: 30px 32px 18px 32px;
     {face}
     font-size: {font_size};
 }}
@@ -74,8 +77,39 @@ window.heill-window {{
     margin-top: 6px;
 }}
 
+.heill-filter {{
+    margin-top: 18px;
+    min-height: 36px;
+    padding: 0 10px;
+    border-radius: {field_radius}px;
+    border: 1px solid {border};
+    background-color: {field};
+    background-image: none;
+    color: {ink};
+    box-shadow: none;
+}}
+
+.heill-filter:focus,
+.heill-filter:focus-within {{
+    border-color: {accent};
+    box-shadow: 0 0 0 2px {accent_ring};
+}}
+
+.heill-filter text {{
+    color: {ink};
+}}
+
+.heill-filter image {{
+    color: {ink};
+    opacity: 0.55;
+}}
+
+.heill-body {{
+    margin-top: 4px;
+}}
+
 .heill-section {{
-    margin-top: 22px;
+    margin-top: 20px;
 }}
 
 .heill-section-title {{
@@ -145,6 +179,43 @@ window.heill-window {{
     opacity: 0.86;
 }}
 
+.heill-badge {{
+    font-size: 0.70em;
+    font-weight: 800;
+    color: {on_accent};
+    background-color: {accent};
+    border-radius: 6px;
+    padding: 1px 6px;
+}}
+
+.heill-hints {{
+    font-size: 0.84em;
+    color: {ink};
+    opacity: 0.55;
+    margin-top: 10px;
+}}
+
+.heill-hints label {{
+    margin-right: 4px;
+}}
+
+.heill-countdown {{
+    margin-top: 10px;
+    min-height: 3px;
+}}
+
+.heill-countdown trough {{
+    min-height: 3px;
+    border-radius: 2px;
+    background-color: {track};
+}}
+
+.heill-countdown progress {{
+    min-height: 3px;
+    border-radius: 2px;
+    background-color: {accent};
+}}
+
 .heill-scroll {{
     background-color: transparent;
 }}
@@ -163,8 +234,8 @@ window.heill-window {{
 
 .heill-footer {{
     border-top: 1px solid {border};
-    margin-top: 24px;
-    padding-top: 14px;
+    margin-top: 20px;
+    padding-top: 12px;
 }}
 
 .heill-dismiss {{
@@ -175,6 +246,12 @@ window.heill-window {{
 
 .heill-dismiss check {{
     border-radius: 5px;
+}}
+
+.heill-version {{
+    font-size: 0.76em;
+    color: {ink};
+    opacity: 0.38;
 }}
 
 .heill-close {{
@@ -208,7 +285,10 @@ window.heill-window {{
         keycap = with_alpha(&ink, 0.10),
         keycap_border = with_alpha(&ink, 0.18),
         slider = with_alpha(&ink, 0.28),
-        on_accent = crate::skin::readable_ink(&skin.accent),
+        track = with_alpha(&ink, 0.10),
+        field = with_alpha(&ink, 0.05),
+        accent_ring = with_alpha(&skin.accent, 0.35),
+        on_accent = on_accent,
         accent_hover = with_alpha(&skin.accent, 0.86),
         extra = screen.extra_css,
     )
@@ -293,5 +373,18 @@ mod tests {
         screen.skin.accent = "#f9f4e8".to_owned();
 
         assert!(stylesheet(&screen).contains("color: #10131a;"));
+    }
+
+    #[test]
+    fn the_filter_and_the_badge_are_drawn_in_the_skins_colours() {
+        let screen = Screen::default();
+        let css = stylesheet(&screen);
+
+        assert!(css.contains(".heill-filter {"), "the filter has a rule");
+        assert!(css.contains(".heill-badge {"), "a badge has a rule");
+        assert!(
+            css.contains(".heill-countdown progress {"),
+            "the countdown fills"
+        );
     }
 }

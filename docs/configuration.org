@@ -1,19 +1,23 @@
 #+title: Configuring the screen
 #+author: Josep Bigorra
 #+email: jjbigorra@gmail.com
-#+options: toc:2 num:nil
+#+options: toc:nil num:nil
 #+language: en
+
+[[file:../README.org][← Back to the README]]
 
 =heill= reads =$XDG_CONFIG_HOME/heill/settings.scm= (or =--config FILE=), a
 Scheme file that imports =(heill config)= and says what the screen is.  This
 page is the whole contract.
 
-Two rules make the file small:
+Three rules make the file small:
 
 - *Every key is optional.*  A key you leave out keeps the built-in screen's
   value, so a file that names one thing changes one thing.
-- *The Rust side adds no key this page cannot name.*  If a key is in the
-  settings language it is here; if it is not here it does not exist.
+- *A key nobody reads is reported.*  A misspelt =#:bsage= is not silently
+  dropped: the constructor collects it and =heill --check-config= names it, so
+  a typo is a finding rather than a setting doing nothing.
+- *The Rust side adds no key this page cannot name.*
 
 * A complete file
 
@@ -40,15 +44,19 @@ Two rules make the file small:
                       #:hint "Super+Space"
                       #:icon "system-search-symbolic"
                       #:description "Applications, windows, files and the clipboard."
+                      #:keywords '("apps" "search" "windows")
                       #:command "hittir --launcher")
                  (row #:label "The manual"
                       #:icon "help-browser-symbolic"
+                      #:badge "new"
+                      #:once #t
                       #:url "https://www.gnu.org/software/guile/manual/"))))
 
  #:dismiss "Never show this again"
  #:close "Let's go"
  #:width 780
  #:height 760
+ #:timeout 0
  #:show-at-login #t)
 #+end_src
 
@@ -67,11 +75,24 @@ Two rules make the file small:
 | =#:close= | ="Let's go"= | the footer button's label |
 | =#:width= | =780= | the card's widest, in pixels (clamped to 420-1600) |
 | =#:height= | =760= | the card's tallest, in pixels (clamped to 320-1400) |
+| =#:timeout= | =0= | close the card this many seconds after it appears; =0= is off |
 | =#:show-at-login= | =#t= | =#f= is a settings file that never wants the screen |
 | =#:extra-css= | =""= | appended after the built-in stylesheet |
 
 The card grows with its rows up to =#:height= and then scrolls; the footer stays
 where it is.
+
+** The countdown
+
+=#:timeout= is for a screen a session shows at login: the card counts itself
+down with a thin progress line above the footer, and closes when it reaches
+zero.  Any key or click stops the clock - a welcome screen may hurry, it may not
+disappear while somebody is reading it - and the line disappears with it.
+
+Zero is the default.  The countdown is a property of the file rather than of how
+the card was started, so a machine that both shows it at login and opens it by
+hand gets the same clock: keep it short - thirty or sixty seconds - or leave it
+off and let the card be dismissed instead.
 
 * =(skin ...)=
 
@@ -79,7 +100,7 @@ where it is.
 |-----+---------+------------|
 | =#:background= | ="#161a24"= | the pane's colour |
 | =#:foreground= | =#f= | the ink; =#f= takes whichever ink reads against =#:background= |
-| =#:accent= | ="#7aa2f7"= | section headings, icons, the focus ring, the close button |
+| =#:accent= | ="#7aa2f7"= | section headings, icons, badges, the filter's ring, the close button |
 | =#:border-color= | ="rgba(255, 255, 255, 0.10)"= | the hairline around the pane |
 | =#:veil= | ="rgba(0, 0, 0, 0.45)"= | the wash between the desktop and the card |
 | =#:radius= | =20= | the corner, 0-48 |
@@ -108,7 +129,8 @@ The two derived values are the ones worth knowing:
 | =#:rows= | ='()= | a list of =(row ...)= forms, drawn in the order given |
 
 A section with no row a card can draw is left out, so a settings file that
-comments out its last row does not draw an empty group.
+comments out its last row does not draw an empty group.  A filter that hides
+every row of a section hides the heading with it.
 
 * =(row ...)=
 
@@ -118,6 +140,9 @@ comments out its last row does not draw an empty group.
 | =#:hint= | =#f= | the chord that does the same from the keyboard, drawn as a keycap |
 | =#:description= | =#f= | a sentence under the label |
 | =#:icon= | =#f= | a symbolic icon name, drawn at 22 px in the accent |
+| =#:keywords= | ='()= | words the filter finds the row by |
+| =#:badge= | =#f= | a small pill beside the label |
+| =#:once= | =#f= | hide the row after it has been run |
 | =#:command= | =#f= | a shell line, run with =sh -c= in a session of its own |
 | =#:url= | =#f= | an address, opened by the desktop's default handler |
 
@@ -127,6 +152,33 @@ row that does nothing is worse than a row that is not there.
 
 The row's tooltip says which it will do - =run sh -c ...= or =open https://...=
 - so a person can read the command before clicking it.
+
+** Keywords
+
+=#:keywords= is what the filter finds a row by when the label does not say the
+word.  A row called *Pick a palette* answers =colour= and =theme=; a row called
+*The launcher* answers =apps= and =search=.  The label and the description are
+searched as well, so keywords are only for the words a row says in a different
+way.
+
+** Badges
+
+=#:badge "new"= draws a small accent pill beside the label.  It is for marking a
+row a machine has just started offering - a new page, a new program - and it is
+a word rather than an icon so it survives a palette nobody designed it for.  It
+draws in =readable_ink(accent)=, so a light accent gets dark text.
+
+** One-time rows
+
+=#:once #t= hides the row after it has been run, and the state is a file:
+=$XDG_STATE_HOME/heill/used=, one label per line.  A screen can then offer the
+manual on the first login and stop offering it on the hundredth, and the row
+comes back with =heill --reset-used= - or by deleting that file.
+
+The label is the identity.  Renaming a row makes it a new row, which is what a
+settings file that changed the row meant to say.
+
+* Addresses
 
 Addresses are handed to GIO, which knows about =$BROWSER=, =xdg-open= and the
 desktop portal; =heill= does not.  An address with no scheme (=docs/index.org=
@@ -143,11 +195,15 @@ restyle anything without a rebuild.  The classes are:
 | =.heill-card= | the pane: background, border, radius, padding, font |
 | =.heill-title= | the wordmark |
 | =.heill-greeting=, =.heill-subtitle= | the two lines under it |
+| =.heill-filter= | the filter field |
 | =.heill-section=, =.heill-section-title=, =.heill-section-description= | one group and its heading |
 | =.heill-rows=, =.heill-row= | the rows, and one row's padding and hover |
 | =.heill-row-label=, =.heill-row-description=, =.heill-row-icon= | the parts of a row |
-| =.heill-hint= | the keycap |
-| =.heill-footer=, =.heill-dismiss=, =.heill-close= | the footer, the checkbox and the button |
+| =.heill-hint= | a keycap, in a row and in the footer |
+| =.heill-badge= | the pill beside a label |
+| =.heill-hints=, =.heill-countdown=, =.heill-footer= | the footer's hint line, countdown and pane |
+| =.heill-dismiss=, =.heill-close=, =.heill-version= | the checkbox, the button and the version line |
+| =.heill-empty= | what a filter that matches nothing says |
 | =.heill-scroll= | the scrolling half of the card |
 
 #+begin_src scheme
@@ -157,9 +213,16 @@ restyle anything without a rebuild.  The classes are:
 * Reading a file that does not work
 
 =heill --print-config= prints what was understood, section by section, with the
-action each row will run.  =heill --check-config= prints the same and names what
-was left out, exiting non-zero when it finds anything, which is what makes it
-usable from a pipeline.
+action each row will run and the rows that have already been used.  =heill
+--check-config= prints the counts and names what was left out or misread,
+exiting non-zero when it finds anything, which is what makes it usable from a
+pipeline:
+
+#+begin_src text
+heill: unknown key acccent in (heill! ...); nothing reads it
+heill: sections[0].rows[1] (The manual) has no command and no url, and was left out
+heill: The manual opens docs/index.org, which names no scheme and cannot be opened
+#+end_src
 
 A file that raises is reported with the offending form, because libguile's
 handler is asked to write the exact argument list it was given:

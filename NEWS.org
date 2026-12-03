@@ -8,6 +8,76 @@ each release under what was added, changed, fixed or verified.
 
 This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioning]].
 
+* v0.2.0 (2026-12-03)
+
+** A card you can type at
+
+*** Added
+
+- *A filter.*  The card opens with the filter focused: typing narrows the rows
+  across every section, every whitespace-separated word has to match, and a
+  section whose rows are all gone takes its heading with it.  A query that
+  matches nothing says so instead of drawing an empty card.
+
+- *Keywords.*  A row can answer words its label does not say, so =colour= or
+  =theme= finds *Pick a palette* and =apps= finds *The launcher*.  The label and
+  the description are searched too; keywords are for the other words.
+
+- *The keyboard.*  =↑= and =↓= walk the rows the filter is drawing, =Enter= runs
+  the focused one (or the first match while the filter has the focus), =Esc=
+  clears the filter before it closes the card, and a printable key starts a
+  query from anywhere - the same behaviour as the launcher beside it.
+
+- *Badges.*  =#:badge "new"= draws a small accent pill beside a label, for a row
+  a machine has just started offering.  It is drawn in the ink that reads
+  against the accent, so a light palette gets dark text with nobody saying so.
+
+- *One-time rows.*  =#:once #t= hides a row after it has been run, so the manual
+  is offered on the first login and not on the hundredth.  The answer is a file
+  under =$XDG_STATE_HOME/heill=, and =heill --reset-used= brings the rows back.
+
+- *A countdown.*  =#:timeout 30= draws a thin progress line above the footer and
+  closes the card when it runs out.  Any key or click stops the clock for good:
+  a welcome screen may hurry, it may not vanish while somebody is reading it.
+
+- *A save redraws the card.*  The settings file is watched, and a save re-reads
+  and redraws the screen - the way the bar and the cards watch their own files.
+  A file that does not read leaves the card as it is and says why on stderr, so
+  an editor that writes in two steps cannot take the card away between them.
+
+- *Typos are named.*  A keyword a constructor does not know is collected rather
+  than dropped, and =heill --check-config= reports it: =unknown key acccent in
+  (heill! ...); nothing reads it=.  The same report names a key this binary is
+  too old to read, which is the other half of the same question.
+
+- *A footer that says what it does.*  The keycaps for =↑↓=, =Enter=, =Esc= and
+  =type=, and the version of the program drawing the card.
+
+- *=heill --reset-used=* forgets the one-time rows; =--print-config= prints the
+  timeout, the badges, the keywords and the rows already used.
+
+*** Changed
+
+- The card's layout gained the filter field between the greeting and the
+  sections, and the footer gained a hint line; the stylesheet grew
+  =.heill-filter=, =.heill-badge=, =.heill-hints=, =.heill-countdown=,
+  =.heill-version= and =.heill-empty=.
+- The settings constructors are written with =#:rest= instead of =#:key=, which
+  is what lets them report a key nobody reads.  Every existing settings file
+  reads unchanged.
+- The window keeps one strong reference to the card for as long as the window
+  lives, so a callback can no longer outlive the state it answers from.
+
+*** Verified
+
+- The countdown closes the card by itself, and a hand on the keyboard or a click
+  stops it first.
+- Saving the settings file redraws the card in place; the screen is re-read with
+  libguile on the main thread.
+- A one-time row disappears from the next run and returns with =--reset-used=.
+- =--check-config= names a misspelt screen key and a misspelt row key, and the
+  card still draws.
+
 * v0.1.0 (2026-12-03)
 
 ** Added
@@ -19,15 +89,14 @@ This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioni
 
 - *Rows that do things.*  A row is a =#:command= (a shell line, run with
   =sh -c= in a session of its own) or a =#:url= (handed to the desktop's default
-  handler through GIO).  Each row carries an optional =#:hint=, drawn as a
-  keycap, so the card teaches the chord it is a shortcut for, and an optional
-  =#:icon=, =#:description= and tooltip.
+  handler through GIO), with an optional =#:hint= drawn as a keycap, an
+  =#:icon=, a =#:description= and a tooltip.
 
 - *A settings language of its own.*  =(heill config)= renders the screen:
   =heill!=, =skin=, =section=, =row=, =heill-snapshot->alist= and
-  =reset-heill!=.  heill evaluates it itself with libguile; no session renders
-  a file for it to work, and the module's own defaults are what a machine with
-  no settings file shows.
+  =reset-heill!=.  heill evaluates it itself with libguile; no session renders a
+  file for it to work, and the module's own defaults are what a machine with no
+  settings file shows.
 
 - *A skin, not a stylesheet.*  =#:background=, =#:foreground=, =#:accent=,
   =#:border-color=, =#:veil=, =#:radius=, =#:opacity=, =#:font= and
@@ -53,11 +122,3 @@ This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioni
 - *A suite that runs without a display*, and =tests/config.rs= drives the real
   Scheme module through libguile: the language boundary is the one place
   neither compiler can check the other.
-
-** Verified
-
-- The card renders on niri over Wayland: the pane, the wash, the rows, the
-  keycaps, the checkbox and the accent button, from the shipped example file.
-- A dismissed machine runs =heill= with no window and exit 0.
-- A row with no action, and an address with no scheme, are both reported by
-  =--check-config= and both leave the rest of the screen drawable.

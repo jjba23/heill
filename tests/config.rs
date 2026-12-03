@@ -68,6 +68,8 @@ fn main() -> ExitCode {
     passed &= a_row_that_does_nothing_is_reported(&guile);
     passed &= a_link_row_carries_its_address(&guile);
     passed &= a_partial_file_keeps_the_built_in_words(&guile);
+    passed &= the_behaviour_keys_decode(&guile);
+    passed &= a_typo_is_reported_by_name(&guile);
 
     if passed {
         // SAFETY: read after every check has run, on the one thread there is.
@@ -266,6 +268,102 @@ fn a_partial_file_keeps_the_built_in_words(guile: &Guile) -> bool {
                 )
         }
         Err(message) => expect("the built-in screen reads a second time", false, &message),
+    }
+}
+
+/// A countdown, a badge, keywords and a one-time row: the keys the card's
+/// behaviour is made of.
+fn the_behaviour_keys_decode(guile: &Guile) -> bool {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let config = directory.path().join("settings.scm");
+
+    let _ = std::fs::write(
+        &config,
+        "(use-modules (heill config))
+         (heill! #:timeout 25
+                 #:sections (list (section #:rows (list (row #:label \"Read me\"
+                                                               #:command \"true\"
+                                                               #:badge \"new\"
+                                                               #:once #t
+                                                               #:keywords (list \"docs\" \"help\"))))))",
+    );
+
+    match settings::read(guile, &config) {
+        Ok(screen) => {
+            let row = screen
+                .sections
+                .first()
+                .and_then(|section| section.rows.first())
+                .cloned();
+            let mut passed = true;
+
+            passed &= expect(
+                "a timeout is seconds on the screen",
+                screen.timeout == Some(25.0),
+                &format!("the timeout is {:?}", screen.timeout),
+            );
+            passed &= expect(
+                "a badge is drawn beside the label",
+                row.as_ref().and_then(|row| row.badge.clone()).as_deref() == Some("new"),
+                "the row should carry the badge it was given",
+            );
+            passed &= expect(
+                "keywords are what the filter finds the row by",
+                row.as_ref()
+                    .map(|row| row.keywords == ["docs", "help"])
+                    .unwrap_or(false),
+                "the row should carry both keywords",
+            );
+            passed &= expect(
+                "a one-time row says so",
+                row.as_ref().map(|row| row.once).unwrap_or(false),
+                "the row asked to be shown once",
+            );
+
+            passed
+        }
+        Err(message) => expect("the behaviour settings file reads", false, &message),
+    }
+}
+
+/// A key nobody reads is named, because a typo is a setting doing nothing.
+fn a_typo_is_reported_by_name(guile: &Guile) -> bool {
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let config = directory.path().join("settings.scm");
+
+    let _ = std::fs::write(
+        &config,
+        "(use-modules (heill config))
+         (heill! #:acccent \"red\"
+                 #:sections (list (section #:rows (list (row #:label \"A row\"
+                                                               #:command \"true\"
+                                                               #:bsage \"new\")))))",
+    );
+
+    match settings::read(guile, &config) {
+        Ok(screen) => {
+            let mut passed = true;
+
+            passed &= expect(
+                "a misspelt screen key is reported",
+                screen
+                    .warnings
+                    .iter()
+                    .any(|warning| warning.contains("acccent")),
+                &format!("warnings: {:?}", screen.warnings),
+            );
+            passed &= expect(
+                "a misspelt row key is reported too",
+                screen
+                    .warnings
+                    .iter()
+                    .any(|warning| warning.contains("bsage")),
+                &format!("warnings: {:?}", screen.warnings),
+            );
+
+            passed
+        }
+        Err(message) => expect("a file with a typo still reads", false, &message),
     }
 }
 
