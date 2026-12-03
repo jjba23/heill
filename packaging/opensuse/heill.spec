@@ -16,7 +16,7 @@
 #
 
 Name:           heill
-Version:        0.1.0
+Version:        0.2.0
 Release:        0
 Summary:        Welcome screen for Wayland desktops in Rust, GTK4 and GNU Guile Scheme
 License:        MIT
@@ -92,6 +92,8 @@ scripts/install.sh --prefix /usr --destdir %{buildroot} --no-build
 %{_datadir}/guile/site/3.0/heill
 
 %changelog
+* Thu Dec 03 2026 Josep Bigorra <jjbigorra@gmail.com> - 0.2.0
+- A card you can type at: a filter over every row, keywords a label does not say, arrow-key navigation, badges, one-time rows, a countdown any hand stops, and a save that redraws the card. Typos in a settings file are named by --check-config instead of being dropped.
 * Thu Dec 03 2026 Josep Bigorra <jjbigorra@gmail.com> - 0.1.0
 - First release: the welcome screen, the settings language, the skin, the
   dismissal marker and the four inspection verbs
