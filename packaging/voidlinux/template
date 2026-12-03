@@ -1,0 +1,39 @@
+# Template file for 'heill'
+#
+# SPDX-License-Identifier: MIT
+#
+# heill draws the welcome screen itself: the card, the rows, the skin and the
+# Scheme settings language are all in the crate, so the package needs the GTK
+# stack, Guile and the Wayland client libraries and nothing else.  There is no
+# daemon behind it and no session manager to talk to, which is why it builds and
+# runs unchanged on Void.
+#
+# Copy this file to void-packages/srcpkgs/heill/template, fill the checksum with
+# `xgensum -i heill', then `./xbps-src pkg heill'.  A template cannot hold the
+# checksum of the archive that would contain it, so it stays empty until the
+# release that ships this directory is tagged.
+pkgname=heill
+version=0.1.0
+revision=1
+build_style=cargo
+hostmakedepends="pkg-config"
+makedepends="gtk4-devel gtk4-layer-shell-devel guile-devel wayland-devel"
+depends="gtk4 gtk4-layer-shell guile hicolor-icon-theme"
+short_desc="Welcome screen for Wayland desktops in Rust, GTK4 and GNU Guile Scheme"
+maintainer="Josep Bigorra <jjbigorra@gmail.com>"
+license="MIT"
+homepage="https://github.com/jjba23/heill"
+changelog="https://raw.githubusercontent.com/jjba23/heill/trunk/NEWS.org"
+distfiles="${homepage}/archive/refs/tags/v${version}.tar.gz"
+checksum=
+
+do_install() {
+	# scripts/install.sh stages the binary, the (heill config) module, the
+	# documents and the licence, which is the tree the Guix and Nix recipes
+	# install.  The cargo build style compiles into
+	# target/$RUST_TARGET/release; --binary names that binary so nothing is
+	# built twice.  Staging the binary without the module would leave the
+	# program with no settings language to read.
+	scripts/install.sh --prefix=/usr --destdir="${DESTDIR}" \
+		--binary="target/${RUST_TARGET}/release/${pkgname}"
+}

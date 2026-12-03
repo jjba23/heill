@@ -1,0 +1,174 @@
+#+title: Configuring the screen
+#+author: Josep Bigorra
+#+email: jjbigorra@gmail.com
+#+options: toc:2 num:nil
+#+language: en
+
+=heill= reads =$XDG_CONFIG_HOME/heill/settings.scm= (or =--config FILE=), a
+Scheme file that imports =(heill config)= and says what the screen is.  This
+page is the whole contract.
+
+Two rules make the file small:
+
+- *Every key is optional.*  A key you leave out keeps the built-in screen's
+  value, so a file that names one thing changes one thing.
+- *The Rust side adds no key this page cannot name.*  If a key is in the
+  settings language it is here; if it is not here it does not exist.
+
+* A complete file
+
+#+begin_src scheme
+(use-modules (heill config))
+
+(heill!
+ #:title "Heill!"
+ #:greeting "Welcome to the Heks-Linux session"
+ #:subtitle "Heill is Old Norse for hail, and for being whole."
+
+ #:skin (skin #:background "#161a24"
+              #:accent "#7aa2f7"
+              #:veil "rgba(0, 0, 0, 0.45)"
+              #:radius 20
+              #:opacity 0.95)
+
+ #:sections
+ (list
+  (section #:title "Start here"
+           #:description "The three keys this desktop is built around."
+           #:rows
+           (list (row #:label "The launcher"
+                      #:hint "Super+Space"
+                      #:icon "system-search-symbolic"
+                      #:description "Applications, windows, files and the clipboard."
+                      #:command "hittir --launcher")
+                 (row #:label "The manual"
+                      #:icon "help-browser-symbolic"
+                      #:url "https://www.gnu.org/software/guile/manual/"))))
+
+ #:dismiss "Never show this again"
+ #:close "Let's go"
+ #:width 780
+ #:height 760
+ #:show-at-login #t)
+#+end_src
+
+=heill --dump-default-config= prints a file of exactly this shape.
+
+* =(heill!=
+
+| Key | Default | What it is |
+|-----+---------+------------|
+| =#:title= | ="Heill!"= | the wordmark at the top |
+| =#:greeting= | the built-in sentence | the line under it, at reading size |
+| =#:subtitle= | the built-in sentence | the small quiet line under that |
+| =#:skin= | =(skin)= | the material; see below |
+| =#:sections= | one section | a list of =(section ...)= forms |
+| =#:dismiss= | ="Never show this again"= | the footer checkbox's label, or =#f= for no checkbox |
+| =#:close= | ="Let's go"= | the footer button's label |
+| =#:width= | =780= | the card's widest, in pixels (clamped to 420-1600) |
+| =#:height= | =760= | the card's tallest, in pixels (clamped to 320-1400) |
+| =#:show-at-login= | =#t= | =#f= is a settings file that never wants the screen |
+| =#:extra-css= | =""= | appended after the built-in stylesheet |
+
+The card grows with its rows up to =#:height= and then scrolls; the footer stays
+where it is.
+
+* =(skin ...)=
+
+| Key | Default | What it is |
+|-----+---------+------------|
+| =#:background= | ="#161a24"= | the pane's colour |
+| =#:foreground= | =#f= | the ink; =#f= takes whichever ink reads against =#:background= |
+| =#:accent= | ="#7aa2f7"= | section headings, icons, the focus ring, the close button |
+| =#:border-color= | ="rgba(255, 255, 255, 0.10)"= | the hairline around the pane |
+| =#:veil= | ="rgba(0, 0, 0, 0.45)"= | the wash between the desktop and the card |
+| =#:radius= | =20= | the corner, 0-48 |
+| =#:opacity= | =0.95= | how opaque the pane is, 0-1 - what shows through is the compositor's to blur |
+| =#:font= | =#f= | a CSS font family; =#f= is the desktop's own face |
+| =#:font-size= | ="11pt"= | the body size every other size is relative to |
+
+Colours are CSS colours.  A =#rrggbb= or =#rrggbbaa= background is drawn through
+=#:opacity= as =rgba(...)=, so a plain hex from a palette renderer is still a
+pane a compositor can blur; anything else is passed through as written.
+
+The two derived values are the ones worth knowing:
+
+- *The ink.*  With no =#:foreground=, the ink is chosen by WCAG's relative
+  luminance of =#:background=: light on a dark pane, dark on a light one.
+- *The button's label.*  The close button's text is measured against
+  =#:accent=, so a light palette gets dark ink on a light button with nobody
+  having said so.
+
+* =(section ...)=
+
+| Key | Default | What it is |
+|-----+---------+------------|
+| =#:title= | =#f= | the heading above the rows |
+| =#:description= | =#f= | one sentence under the heading |
+| =#:rows= | ='()= | a list of =(row ...)= forms, drawn in the order given |
+
+A section with no row a card can draw is left out, so a settings file that
+comments out its last row does not draw an empty group.
+
+* =(row ...)=
+
+| Key | Default | What it is |
+|-----+---------+------------|
+| =#:label= | =""= | the line a person reads |
+| =#:hint= | =#f= | the chord that does the same from the keyboard, drawn as a keycap |
+| =#:description= | =#f= | a sentence under the label |
+| =#:icon= | =#f= | a symbolic icon name, drawn at 22 px in the accent |
+| =#:command= | =#f= | a shell line, run with =sh -c= in a session of its own |
+| =#:url= | =#f= | an address, opened by the desktop's default handler |
+
+A row names a command or an address; if it names both, the command wins.  A row
+that names neither is left out and reported by =heill --check-config=, because a
+row that does nothing is worse than a row that is not there.
+
+The row's tooltip says which it will do - =run sh -c ...= or =open https://...=
+- so a person can read the command before clicking it.
+
+Addresses are handed to GIO, which knows about =$BROWSER=, =xdg-open= and the
+desktop portal; =heill= does not.  An address with no scheme (=docs/index.org=
+rather than =file:///srv/heill/docs/index.org=) is a finding of
+=--check-config=, because it is a link no desktop can answer.
+
+* The stylesheet
+
+=#:extra-css= is appended to the card's stylesheet last, so a settings file can
+restyle anything without a rebuild.  The classes are:
+
+| Class | What it covers |
+|-------+----------------|
+| =.heill-card= | the pane: background, border, radius, padding, font |
+| =.heill-title= | the wordmark |
+| =.heill-greeting=, =.heill-subtitle= | the two lines under it |
+| =.heill-section=, =.heill-section-title=, =.heill-section-description= | one group and its heading |
+| =.heill-rows=, =.heill-row= | the rows, and one row's padding and hover |
+| =.heill-row-label=, =.heill-row-description=, =.heill-row-icon= | the parts of a row |
+| =.heill-hint= | the keycap |
+| =.heill-footer=, =.heill-dismiss=, =.heill-close= | the footer, the checkbox and the button |
+| =.heill-scroll= | the scrolling half of the card |
+
+#+begin_src scheme
+(heill! #:extra-css ".heill-title { letter-spacing: -0.03em; }")
+#+end_src
+
+* Reading a file that does not work
+
+=heill --print-config= prints what was understood, section by section, with the
+action each row will run.  =heill --check-config= prints the same and names what
+was left out, exiting non-zero when it finds anything, which is what makes it
+usable from a pipeline.
+
+A file that raises is reported with the offending form, because libguile's
+handler is asked to write the exact argument list it was given:
+
+#+begin_src text
+heill: could not read /home/me/.config/heill/settings.scm:
+       Scheme raised an exception: (#f "#<unknown port>:12:1: unexpected end of input" ...)
+#+end_src
+
+A session that starts =heill= at login still gets a card in that case - the
+built-in one, with the error in the session log - because a welcome screen that
+fails is a login with nothing to say.

@@ -1,0 +1,6 @@
+heill (0.1.0-1) unstable; urgency=medium
+
+  * First release: the welcome screen, the settings language, the skin, the
+    dismissal marker and the four inspection verbs.
+
+ -- Josep Bigorra <jjbigorra@gmail.com>  Thu, 03 Dec 2026 12:00:00 +0100

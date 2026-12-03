@@ -1,0 +1,126 @@
+#+title: Starting it at login, and living with the answer
+#+author: Josep Bigorra
+#+email: jjbigorra@gmail.com
+#+options: toc:2 num:nil
+#+language: en
+
+=heill= is a program, not a service: it starts, draws one card, and exits when
+the card closes.  That shapes everything about how a session starts it.
+
+* What a session runs
+
+#+begin_src shell
+heill
+#+end_src
+
+That is the whole integration.  A dismissed machine runs =heill=, finds its
+marker and exits 0 without a window, so a session does not have to know whether
+you want the screen - it asks once, at login, and the program answers.
+
+** niri
+
+#+begin_src kdl
+spawn-at-startup "heill"
+#+end_src
+
+** labwc
+
+#+begin_src xml
+<action name="Execute" command="heill"/>
+#+end_src
+
+in =~/.config/labwc/autostart=, or an =<entry>= in =rc.xml='s startup list.
+
+** systemd user unit
+
+#+begin_src ini
+[Unit]
+Description=A welcome screen for this session
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/heill
+
+[Install]
+WantedBy=default.target
+#+end_src
+
+=Type=oneshot= is the honest type for a program that draws one window and
+exits; leave =RemainAfterExit= off so the unit is finished when the card is.
+
+** A session that renders its own settings
+
+The shape heill wants from a renderer is one file with a whole screen in it, and
+nothing else.  =heks-linux= renders =~/.config/heill/settings.scm= from its own
+modules, so the palette, the fonts and the rows that are useful on that machine
+are decided in Scheme before heill ever runs:
+
+#+begin_src scheme
+(heill!
+ #:skin (skin #:background ,(get-color palette 'background)
+              #:accent ,(get-color palette 'primary))
+ #:sections (list (section #:title "Start here"
+                          #:rows (list (row #:label "Pick a palette"
+                                             #:hint "Super+Shift+C"
+                                             #:command "hittir --menu ~/.local/bin/heks-theme-menu")))))
+#+end_src
+
+A render never touches the dismissal marker, so re-rendering the desktop does
+not bring back a screen somebody asked to be rid of.  A machine that should
+never show it at all says =#:show-at-login #f= in the render instead.
+
+* The dismissal marker
+
+| Thing | Value |
+|-------+-------|
+| Path | =$XDG_STATE_HOME/heill/dismissed=, or =~/.local/state/heill/dismissed= |
+| Written by | the footer checkbox, or =heill --dismiss= |
+| Removed by | unticking the checkbox, or =heill --reset= |
+| Read by | =heill= at startup, unless =--show= |
+
+The file is a small text file that says what it is, so a person who finds it
+with =ls= can read what wrote it and what removes it.  It is state rather than
+configuration because the settings file belongs to whatever rendered it: a
+program that rewrote your settings to remember an answer would be fighting the
+renderer, and the next render would undo it anyway.
+
+=HEILL_STATE_DIR= names another directory for the marker - a test, or a
+session that keeps its state somewhere of its own.
+
+* The card on screen
+
+The surface is a layer-shell overlay on the =overlay= layer, anchored to all
+four edges, with the keyboard taken (=KeyboardMode::Exclusive=) and an exclusive
+zone of zero.  That is what makes it modal without a second window manager: the
+compositor hands it the keys, the wash dims whatever is behind it, and a click
+outside the card lands on the wash rather than on the desktop.
+
+There are three ways out, and all of them are the same close: the footer's
+button, =Esc=, and a click on the wash.  A row is a close too - it runs what it
+names and then gets out of the way, so what it opened is what you are looking
+at.
+
+What heill does not do, and does not need to:
+
+- *It does not float itself.*  Layer-shell is not a toplevel window; the
+  compositor never tiles it, so no window rule is needed and no rule can break
+  it.
+- *It does not blur the desktop itself.*  The veil is a colour.  A compositor
+  rule that blurs what is behind a layer surface - niri's =background-effect=,
+  Hyprland's =blurls= - applies to the card on its own, because the surface is
+  the card and the wash.
+- *It does not stay resident.*  No daemon, no socket, no second copy of the
+  state.  =--dismiss=, =--reset= and =--print-config= are separate short runs.
+
+Without layer-shell - X11, a nested compositor, a harness with no compositor -
+the same card is an ordinary undecorated window, so the program still says what
+it has to say where layer-shell is not available.
+
+* Environment
+
+| Variable | What it does |
+|----------+--------------|
+| =HEILL_SCHEME_DIR= | where =(heill config)= is read from, before the installed and system paths |
+| =HEILL_STATE_DIR= | where the dismissal marker lives |
+| =XDG_CONFIG_HOME= | the directory =heill/settings.scm= is found under |
+| =XDG_STATE_HOME= | the directory =heill/dismissed= is found under |

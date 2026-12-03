@@ -1,0 +1,207 @@
+#+title: heill
+#+subtitle: a welcome screen for Wayland desktops
+#+author: Josep Bigorra
+#+email: jjbigorra@gmail.com
+#+options: toc:nil num:nil
+#+language: en
+
+#+attr_html: :width 100%
+[[file:docs/heill-banner.svg]]
+
+[[./badges/license-mit.svg]] [[./badges/rust-1.92+.svg]] [[./badges/gtk4.svg]] [[./badges/guile-3.0.svg]] [[./badges/wayland-layer-shell.svg]]
+[[./badges/nix-recipe.svg]] [[./badges/guix-recipe.svg]]
+
+#+caption: The card, as rendered by heill and composited onto a neutral backdrop: the greeting, the sections, one row per thing worth knowing, the chord that does the same from the keyboard, and the checkbox that ends it.
+#+attr_html: :width 100%
+[[file:docs/screenshot.png]]
+
+=heill= is the first thing a session says: one card, centred, over a wash of
+the desktop. It greets you, names the handful of things worth knowing on the
+first day - where the manual is, which key opens the launcher, how to change
+the palette - and each of those is a row that does the thing it names. Tick
+*Never show this again* and it is gone at the next login; =heill --reset= is
+the way back.
+
+You describe the screen in Scheme, a session starts the program at login, and
+there is nothing to click through in between.
+
+#+begin_quote
+*heill* /heɪlː/ — Old Norse for *hail!*, the greeting, and for *whole*,
+*healthy*: what you wish somebody when you meet them in the morning.
+#+end_quote
+
+* The five-second version
+
+| *What* | A layer-shell welcome card: a greeting, sections of rows, a footer that remembers |
+| *Who*  | People on Wayland (niri, Hyprland, Sway, River, labwc, …) who would rather be shown the desktop's own verbs than read a wiki first |
+| *Why*  | Because a welcome screen is a menu with good manners: every row runs the command it names, and the chord beside it does the same from the keyboard |
+| *Cost* | One process that exits when the card closes, one settings file you can read, and nothing resident afterwards |
+
+* Why you will like it
+
+- *It teaches the keys it is a shortcut for.*  Every row can carry the chord
+  that does the same thing - =Super+Space= beside *The launcher* - so the screen
+  is a cheatsheet you can click.
+- *Nothing is a mock-up.*  A row runs a shell line or opens an address; the
+  row's own tooltip says which, before you click it.
+- *Configuration you can read.*  =~/.config/heill/settings.scm= is Scheme, and
+  heill evaluates it itself with libguile.  A save is the whole deploy.
+- *One shape, one look.*  The card is drawn from the palette you chose: the
+  pane, the ink, the keycaps and the one filled button all follow the skin, and
+  a light palette gets dark ink without a second table.
+- *The answer is state, not configuration.*  *Never show this again* writes a
+  marker under =$XDG_STATE_HOME/heill=; a render of your settings file never
+  undoes it, and =heill --reset= removes it.
+- *Honest about failure.*  A row with no command and no address is left out and
+  named by =heill --check-config=; a settings file that raises says which form
+  did it, and the card still appears.
+
+* Where to look
+
+- [[*Install][Install]] — Guix, Nix, Debian, Void, Arch, an RPM, or a checkout.
+- [[*Quick start][Quick start]] — a settings file and a screen in a minute.
+- [[*Dismissal][Dismissal]] — the checkbox, the marker and the way back.
+- [[file:docs/index.org][The manual]] — every page, and the reading order.
+- [[file:docs/configuration.org][Configuration]] — every key, every constructor, and the stylesheet.
+- [[file:docs/integration.org][Integration]] — starting it at login, and rendering its settings from a session.
+
+* Why "heill"?
+
+Every desktop has a first screen and most of them are a cockpit: a wall of
+tiles, a search field, and a "what's new" nobody reads. This one is a greeting
+with a short list under it, because the first thing a new session needs is not
+more surface - it is the three chords that make the rest of the desktop
+reachable.
+
+=heill= is what you say when you meet somebody: *hail*, *be whole*. It is short,
+it survives being typed at a shell, and it does not collide with anything in
+the Guile, GTK or Wayland namespaces.
+
+* Install
+
+** Guix
+
+#+begin_src shell
+guix install -f guix.scm          # from a checkout
+guix build -f guix.scm            # or build it without installing
+#+end_src
+
+** Nix
+
+#+begin_src shell
+nix build -f default.nix          # from a checkout
+#+end_src
+
+** Debian
+
+~packaging/debian~ is a debhelper source package:
+
+#+begin_src shell
+cp -r packaging/debian .          # at the root of the checkout
+dpkg-buildpackage -b -us -uc
+sudo apt install ../heill_0.1.0-1_amd64.deb
+#+end_src
+
+** Void Linux
+
+~packaging/voidlinux/template~ is an xbps-src template.  Copy it into
+~void-packages/srcpkgs/heill/template~, fill the checksum with
+=xgensum -i heill=, then =./xbps-src pkg heill=.
+
+** Arch, and an RPM
+
+~packaging/arch/PKGBUILD~ and ~packaging/opensuse/heill.spec~ are the same
+package for those two managers; both build the tree with =cargo= and install it
+with =scripts/install.sh=.
+
+** From a checkout
+
+You need Rust 1.92 or newer, GTK 4.18 or newer with its development files,
+=gtk4-layer-shell=, and Guile 3.0 with =guile-3.0.pc=:
+
+#+begin_src shell
+git clone https://github.com/jjba23/heill.git
+cd heill
+scripts/install.sh                # builds it, then installs to /usr/local
+#+end_src
+
+=scripts/install.sh= takes =--prefix DIR=, =--destdir DIR= (what a package
+recipe stages into), =--binary PATH= and =--no-build=.
+
+* Quick start
+
+#+begin_src shell
+heill --dump-default-config > ~/.config/heill/settings.scm
+heill --check-config           # says what a card cannot draw, if anything
+heill --show                   # the screen
+#+end_src
+
+The settings file is Scheme:
+
+#+begin_src scheme
+(use-modules (heill config))
+
+(heill!
+ #:title "Heill!"
+ #:greeting "Welcome to the Heks-Linux session"
+ #:skin (skin #:background "#161a24" #:accent "#7aa2f7")
+ #:sections
+ (list (section #:title "Start here"
+                #:rows
+                (list (row #:label "The launcher"
+                           #:hint "Super+Space"
+                           #:icon "system-search-symbolic"
+                           #:command "hittir --launcher")
+                      (row #:label "The manual"
+                           #:url "https://www.gnu.org/software/guile/manual/")))))
+#+end_src
+
+Every key is optional, and one you leave out keeps the built-in screen's value.
+[[file:docs/configuration.org][The configuration page]] has the whole of it.
+
+* Dismissal
+
+| *What* | *Where it lives* |
+|--------|------------------|
+| The footer checkbox | a marker at =$XDG_STATE_HOME/heill/dismissed= |
+| =heill --dismiss= | writes that marker |
+| =heill --reset= | deletes it |
+| =#:show-at-login #f= | a settings file that never wants the screen |
+
+The marker is state rather than configuration on purpose: a session that
+renders your settings file keeps working, and a render never un-dismisses a
+screen you asked to be rid of.  =HEILL_STATE_DIR= names another directory for
+it.
+
+* The card
+
+Three ways out: the footer's button, =Esc=, and a click on the wash outside the
+card.  Every row closes the card as it runs, so what it opened is what you are
+looking at afterwards.  A row that opens an address checks that the address
+names a scheme; a row that runs a command runs it with =sh -c= in a session of
+its own, so the program outlives the screen.
+
+The surface is a layer-shell overlay over the whole output with the keyboard
+taken, which is what makes it modal.  Without layer-shell - X11, a nested
+compositor, a test harness - it is an ordinary undecorated window with the same
+card in it.
+
+* Contributing
+
+=maak check= formats, lints and tests.  The suite is Rust's own: =cargo test=
+runs the unit tests, and =tests/config.rs= drives the real Scheme module through
+libguile, because the language boundary is the one place neither compiler can
+check the other.
+
+Send a patch that keeps the diff to one thing, or open an issue with the
+settings file that shows the bug.  [[file:docs/index.org][The manual]] says where each
+part of the tree lives.
+
+* License
+
+MIT, for the code, the documentation and the badges in this tree; see
+[[file:LICENSE][LICENSE]].
+
+#+begin_quote
+Built with care, a Lisp, and a lot of coffee.
+#+end_quote

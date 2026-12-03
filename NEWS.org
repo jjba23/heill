@@ -1,0 +1,63 @@
+#+title: Changelog and News 📰
+#+author: Josep Bigorra
+#+email: jjbigorra@gmail.com
+#+options: toc:nil
+
+All notable changes to heill. Changes are listed per release (tag), and within
+each release under what was added, changed, fixed or verified.
+
+This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioning]].
+
+* v0.1.0 (2026-12-03)
+
+** Added
+
+- *The screen.*  A layer-shell card over a wash of the desktop: the wordmark,
+  the greeting, the sections of rows, and a footer with the checkbox that ends
+  it.  =Esc=, a click on the wash and the footer's button all close it; every
+  row closes it as it runs.
+
+- *Rows that do things.*  A row is a =#:command= (a shell line, run with
+  =sh -c= in a session of its own) or a =#:url= (handed to the desktop's default
+  handler through GIO).  Each row carries an optional =#:hint=, drawn as a
+  keycap, so the card teaches the chord it is a shortcut for, and an optional
+  =#:icon=, =#:description= and tooltip.
+
+- *A settings language of its own.*  =(heill config)= renders the screen:
+  =heill!=, =skin=, =section=, =row=, =heill-snapshot->alist= and
+  =reset-heill!=.  heill evaluates it itself with libguile; no session renders
+  a file for it to work, and the module's own defaults are what a machine with
+  no settings file shows.
+
+- *A skin, not a stylesheet.*  =#:background=, =#:foreground=, =#:accent=,
+  =#:border-color=, =#:veil=, =#:radius=, =#:opacity=, =#:font= and
+  =#:font-size=.  A skin with no foreground takes whichever ink reads against
+  its own background, measured by WCAG's relative luminance; a light accent gets
+  dark ink on the button without anybody saying so.  =#:extra-css= is appended
+  last.
+
+- *Dismissal as state.*  The footer checkbox writes
+  =$XDG_STATE_HOME/heill/dismissed=; =heill --dismiss= and =heill --reset= are
+  the same answer from a shell; =#:show-at-login #f= is the settings file saying
+  it for a machine that never wants the screen.
+
+- *Four verbs that are not a run.*  =--print-config= prints the decode,
+  =--check-config= reports every row a card cannot draw and exits non-zero,
+  =--dump-default-config= prints a complete settings file, and =--config FILE=
+  reads one from anywhere.
+
+- *Packaging for six ways in*: Guix, Nix, Debian, Void Linux, Arch and an RPM,
+  all installing the binary, =(heill config)=, the documents and the licence
+  through =scripts/install.sh=.
+
+- *A suite that runs without a display*, and =tests/config.rs= drives the real
+  Scheme module through libguile: the language boundary is the one place
+  neither compiler can check the other.
+
+** Verified
+
+- The card renders on niri over Wayland: the pane, the wash, the rows, the
+  keycaps, the checkbox and the accent button, from the shipped example file.
+- A dismissed machine runs =heill= with no window and exit 0.
+- A row with no action, and an address with no scheme, are both reported by
+  =--check-config= and both leave the rest of the screen drawable.

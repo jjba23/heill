@@ -1,0 +1,60 @@
+#+title: The heill manual
+#+author: Josep Bigorra
+#+email: jjbigorra@gmail.com
+#+options: toc:nil num:nil
+#+language: en
+
+The front door is [[../README.org][the README]]: what heill is and how to get it onto a
+machine.  This page is the map of everything after it.
+
+* Start with
+
+| Page | What it answers |
+|------|-----------------|
+| [[file:configuration.org][Configuration]] | What can go in =settings.scm=, what each key does, and what the defaults are |
+| [[file:integration.org][Integration]] | How a session starts the screen at login, where the dismissal marker lives, and the environment variables |
+
+* The verbs
+
+#+begin_src shell
+heill                        # the screen, unless it was dismissed
+heill --show                 # the screen, dismissed or not
+heill --dismiss              # never show it at login again
+heill --reset                # show it at login again
+heill --print-config         # what the settings decode into, without a display
+heill --check-config         # what a card cannot draw; exits non-zero on a finding
+heill --dump-default-config  # a complete settings file to start from
+heill --config FILE          # read settings from FILE instead
+heill --version
+heill --help
+#+end_src
+
+=--print-config= and =--check-config= are the two worth knowing while you
+write a settings file: the first shows what heill understood, in the order the
+card draws it, and the second names every row that would be left out and every
+address that names no scheme.
+
+* Where things live
+
+| Path | What it is |
+|------|------------|
+| =$XDG_CONFIG_HOME/heill/settings.scm= | the settings file, read when the program starts |
+| =$XDG_STATE_HOME/heill/dismissed= | the "never show this again" marker |
+| =$PREFIX/share/guile/site/3.0/heill/= | =(heill config)=, the language the settings file imports |
+| =$PREFIX/share/doc/heill/= | this manual, the README, the NEWS and the licence |
+
+* The idea in one paragraph
+
+A welcome screen is a menu with good manners.  It appears once, it says the
+things a new session needs, every line of it does something, and then it goes
+away for good when you say so.  Everything in this program follows from that:
+the settings are a file rather than a dialog because a menu is data, the card
+closes on every row because a menu that stays open is a dialog, and the checkbox
+writes machine state rather than editing your settings because the file belongs
+to the thing that rendered it.
+
+* Naming
+
+=heill= is Old Norse for *hail!* - the greeting - and for *whole*, *healthy*,
+which is what the greeting wishes.  It is the word the screen says, and it is
+short enough to be a program name.
