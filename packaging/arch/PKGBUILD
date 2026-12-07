@@ -4,7 +4,7 @@
 
 # Maintainer: Josep Bigorra <jjbigorra@gmail.com>
 pkgname=heill
-pkgver=0.2.2
+pkgver=0.2.3
 pkgrel=1
 pkgdesc="Welcome screen for Wayland desktops in Rust, GTK4 and GNU Guile Scheme"
 arch=('x86_64' 'aarch64')

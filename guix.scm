@@ -21,7 +21,7 @@
 (define-public heill
   (package
     (name "heill")
-    (version "0.2.2")
+    (version "0.2.3")
     (source
      (local-file %source-dir
                  #:recursive? #t
