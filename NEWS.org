@@ -8,6 +8,18 @@ each release under what was added, changed, fixed or verified.
 
 This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioning]].
 
+* v0.2.2 (2026-12-07)
+
+** Fixed
+
+- *The wash is the whole screen.*  The veil between the desktop and the card
+  was drawn inside a 24px margin, so it read as a dark rectangle laid over the
+  screen rather than a screen dimmed.  It now reaches all four edges of the
+  output: the space around the card is the surface's own padding, which the
+  background paints under, and the surface's corners are square whatever the
+  theme rounds its windows with.  A regressed margin or radius is caught by
+  =style::tests::the_veil_fills_the_surface_it_is_drawn_on=.
+
 * v0.2.1 (2026-12-03)
 
 ** Changed

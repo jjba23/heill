@@ -154,7 +154,7 @@ nix build --impure --expr 'with import <nixpkgs> {}; callPackage ./default.nix {
 #+begin_src shell
 cp -r packaging/debian .          # at the root of the checkout
 dpkg-buildpackage -b -us -uc
-sudo apt install ../heill_0.2.1-1_amd64.deb
+sudo apt install ../heill_0.2.2-1_amd64.deb
 #+end_src
 
 Cargo.toml asks for Rust 1.92, newer than the rustc in some Debian releases:
@@ -202,7 +202,7 @@ Three commands that answer without a display, and say whether the program found
 the part of it that reads Scheme:
 
 #+begin_src shell
-heill --version              # heill 0.2.1
+heill --version              # heill 0.2.2
 heill --check-config         # the settings decode into a screen every row can run
 heill --show                 # and there it is
 #+end_src
