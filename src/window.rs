@@ -7,9 +7,11 @@
 //!
 //! One overlay surface, drawn the way the rest of the desktop is: a layer-shell
 //! surface on the overlay layer, keyboard-exclusive, covering the output, with
-//! the card centred on a wash of the skin's veil.  Everything below the surface
-//! is GTK and the stylesheet [`crate::style`] writes from the same skin, so a
-//! palette reaches the card without this module naming a colour.
+//! the card centred on a wash of the skin's veil - the veil reaching all four
+//! edges of the output, so the whole screen dims and not a panel of it.
+//! Everything below the surface is GTK and the stylesheet [`crate::style`]
+//! writes from the same skin, so a palette reaches the card without this module
+//! naming a colour.
 //!
 //! The card is a menu that can be typed at.  The filter narrows the rows across
 //! every section, `Up`/`Down` walk them, `Enter` runs the one that is focused,
@@ -127,10 +129,11 @@ pub fn build(
     wash.add_css_class("heill-surface");
     wash.set_halign(gtk::Align::Fill);
     wash.set_valign(gtk::Align::Fill);
-    wash.set_margin_top(24);
-    wash.set_margin_bottom(24);
-    wash.set_margin_start(24);
-    wash.set_margin_end(24);
+
+    // No margin here, on purpose: a margin would keep the veil off the edges of
+    // the output and leave a dimmed rectangle sitting on a bright desktop.  The
+    // space between the card and the edge of the screen is the surface's own
+    // padding, which the background paints under.
 
     let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
 

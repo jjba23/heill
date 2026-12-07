@@ -39,10 +39,13 @@ pub fn stylesheet(screen: &Screen) -> String {
         r#"
 window.heill-window {{
     background-color: transparent;
+    border-radius: 0;
 }}
 
 .heill-surface {{
     background-color: {veil};
+    border-radius: 0;
+    padding: 24px;
 }}
 
 .heill-card {{
@@ -333,6 +336,26 @@ mod tests {
         assert!(
             css.contains(&format!("background-color: {accent};")),
             "the close button wears it too"
+        );
+    }
+
+    #[test]
+    fn the_veil_fills_the_surface_it_is_drawn_on() {
+        // The wash is the whole screen, not a panel laid on it: a margin would
+        // leave an undimmed band around the edge, and a radius would dim a
+        // rounded rectangle instead of the output.
+        let css = stylesheet(&Screen::default());
+        let start = css.find(".heill-surface {").expect("the wash has a rule");
+        let block = &css[start..][..css[start..].find('}').expect("a rule ends")];
+
+        assert!(block.contains("background-color:"), "{block}");
+        assert!(
+            !block.contains("margin"),
+            "a margin on the surface leaves the veil short of the edge: {block}"
+        );
+        assert!(
+            block.contains("border-radius: 0;"),
+            "the veil has square corners: {block}"
         );
     }
 
